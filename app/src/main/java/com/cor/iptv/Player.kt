@@ -51,6 +51,8 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
@@ -60,6 +62,8 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import kotlinx.coroutines.delay
+
+data class StreamTry(val url: String, val mime: String?, val headers: Map<String, String>, val okhttp: Boolean)
 
 private fun fmtTime(ms: Long): String {
     if (ms <= 0) return "00:00"
@@ -92,7 +96,7 @@ fun PlayerScreen(state: AppState) {
     var overlayTick by remember { mutableIntStateOf(0) }
     var attempt by remember(mediaKey) { mutableIntStateOf(0) }
     var failed by remember(mediaKey) { mutableStateOf(false) }
-    var candidates by remember(mediaKey) { mutableStateOf<List<Triple<String, String?, Map<String, String>>>>(emptyList()) }
+    var candidates by remember(mediaKey) { mutableStateOf<List<StreamTry>>(emptyList()) }
     var lastError by remember(mediaKey) { mutableStateOf("") }
     var epg by remember(mediaKey) { mutableStateOf<List<EpgEntry>>(emptyList()) }
     var pos by remember { mutableLongStateOf(0L) }
@@ -147,13 +151,20 @@ fun PlayerScreen(state: AppState) {
             emptyList()
         }
         val h = p.playHeaders()
-        val alt = mapOf("User-Agent" to Net.UA)
-        val list = ArrayList<Triple<String, String?, Map<String, String>>>()
-        urls.forEach { list += Triple(it, null, h) }
+        val isMac = state.activePortal?.kind == PortalKind.MAC
+        val list = ArrayList<StreamTry>()
+        // 1) plain Android HTTP stack (no gzip), like most IPTV players
+        urls.forEach { list += StreamTry(it, null, h, okhttp = false) }
+        // 2) other player identities that IPTV servers usually accept
+        if (!isMac && urls.isNotEmpty()) {
+            Net.ALT_PLAYER_UAS.forEach { ua -> list += StreamTry(urls.first(), null, mapOf("User-Agent" to ua), okhttp = false) }
+        }
+        // 3) HLS forced for addresses without a file extension
         urls.filter { it.contains(".m3u8") || !Regex("\\.[a-zA-Z0-9]{2,4}(\\?|$)").containsMatchIn(it.substringAfterLast('/')) }
-            .forEach { list += Triple(it, MimeTypes.APPLICATION_M3U8, h) }
-        if (item?.section == Section.LIVE && state.activePortal?.kind != PortalKind.MAC) urls.forEach { list += Triple(it, null, alt) }
-        candidates = list
+            .forEach { list += StreamTry(it, MimeTypes.APPLICATION_M3U8, h, okhttp = false) }
+        // 4) OkHttp stack as a last resort
+        urls.forEach { list += StreamTry(it, null, h, okhttp = true) }
+        candidates = list.distinct()
         attempt = 0
         if (urls.isEmpty()) failed = true
     }
@@ -165,10 +176,21 @@ fun PlayerScreen(state: AppState) {
             failed = true
             return@LaunchedEffect
         }
-        val (url, mime, headers) = candidates[attempt]
-        val ds = OkHttpDataSource.Factory(Net.client)
-            .setUserAgent(headers["User-Agent"] ?: Net.PLAYER_UA)
-            .setDefaultRequestProperties(headers - "User-Agent")
+        val c = candidates[attempt]
+        val url = c.url
+        val mime = c.mime
+        val ua = c.headers["User-Agent"] ?: Net.PLAYER_UA
+        val extra = c.headers - "User-Agent"
+        val ds: DataSource.Factory = if (c.okhttp) {
+            OkHttpDataSource.Factory(Net.client).setUserAgent(ua).setDefaultRequestProperties(extra)
+        } else {
+            DefaultHttpDataSource.Factory()
+                .setUserAgent(ua)
+                .setDefaultRequestProperties(extra)
+                .setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(15_000)
+                .setReadTimeoutMs(30_000)
+        }
         val b = MediaItem.Builder().setUri(url)
         if (mime != null) b.setMimeType(mime)
         val source = DefaultMediaSourceFactory(ds, extractors).createMediaSource(b.build())

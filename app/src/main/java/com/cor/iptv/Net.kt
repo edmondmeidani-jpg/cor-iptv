@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 object Net {
     const val UA = "Mozilla/5.0 (Linux; Android 10) CorIPTV/1.0"
     const val PLAYER_UA = "VLC/3.0.20 LibVLC/3.0.20"
+    val ALT_PLAYER_UAS = listOf("Lavf/60.3.100", "okhttp/4.12.0", "IPTVSmartersPlayer", "Mozilla/5.0 (Linux; Android 10) CorIPTV/1.0")
 
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
