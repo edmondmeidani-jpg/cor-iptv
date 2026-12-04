@@ -13,7 +13,7 @@ object Net {
     val ALT_PLAYER_UAS = listOf("Lavf/60.3.100", "okhttp/4.12.0", "IPTVSmartersPlayer", "Mozilla/5.0 (Linux; Android 10) CorIPTV/1.0")
 
     val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(40, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)

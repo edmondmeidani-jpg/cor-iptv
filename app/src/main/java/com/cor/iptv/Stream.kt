@@ -33,13 +33,27 @@ class NoIcyFactory(private val inner: DataSource.Factory) : DataSource.Factory {
     }
 }
 
-data class StreamTry(val url: String, val mime: String?, val headers: Map<String, String>, val okhttp: Boolean)
+data class StreamTry(val url: String, val mime: String?, val headers: Map<String, String>, val okhttp: Boolean, val urlIndex: Int = 0) {
+    /** Describes "how" the stream was opened, without the channel itself. */
+    val recipe: String get() = urlIndex.toString() + "|" + (mime ?: "") + "|" + (headers["User-Agent"] ?: "") + "|" + okhttp
+}
+
+/** Remembers, per portal, which way of opening streams worked last, so the next channel starts at once. */
+object Recipes {
+    private val mem = HashMap<Long, String>()
+    fun get(portalId: Long, store: Store): String? = mem[portalId] ?: store.recipe(portalId)?.also { mem[portalId] = it }
+    fun put(portalId: Long, store: Store, r: String) {
+        if (mem[portalId] == r) return
+        mem[portalId] = r
+        store.setRecipe(portalId, r)
+    }
+}
 
 /** Owns one ExoPlayer and tries every way of opening a stream until one works. */
 @OptIn(UnstableApi::class)
 class StreamController(ctx: Context) {
     val exo: ExoPlayer = ExoPlayer.Builder(ctx)
-        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 1_500, 3_000).build())
+        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(8_000, 50_000, 700, 1_500).build())
         .build()
     private val extractors = DefaultExtractorsFactory().setTsExtractorFlags(
         DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
@@ -53,12 +67,16 @@ class StreamController(ctx: Context) {
     var total by mutableIntStateOf(0)
     private var candidates: List<StreamTry> = emptyList()
     private var released = false
+    private var onWorked: ((String) -> Unit)? = null
 
     init {
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(st: Int) {
                 buffering = st == Player.STATE_BUFFERING || (st == Player.STATE_IDLE && !failed)
-                if (st == Player.STATE_READY) failed = false
+                if (st == Player.STATE_READY) {
+                    failed = false
+                    candidates.getOrNull(attempt)?.let { c -> onWorked?.invoke(c.recipe) }
+                }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -101,12 +119,18 @@ class StreamController(ctx: Context) {
         val h = p.playHeaders()
         val isMac = state.activePortal?.kind == PortalKind.MAC
         val list = ArrayList<StreamTry>()
-        urls.forEach { list += StreamTry(it, null, h, okhttp = false) }
-        if (!isMac) Net.ALT_PLAYER_UAS.forEach { ua -> list += StreamTry(urls.first(), null, mapOf("User-Agent" to ua), okhttp = false) }
-        urls.filter { it.contains(".m3u8") || !Regex("\\.[a-zA-Z0-9]{2,4}(\\?|$)").containsMatchIn(it.substringAfterLast('/')) }
-            .forEach { list += StreamTry(it, MimeTypes.APPLICATION_M3U8, h, okhttp = false) }
-        urls.forEach { list += StreamTry(it, null, h, okhttp = true) }
-        candidates = list.distinct()
+        urls.forEachIndexed { i, u -> list += StreamTry(u, null, h, okhttp = false, urlIndex = i) }
+        if (!isMac) urls.forEachIndexed { i, u -> Net.ALT_PLAYER_UAS.forEach { ua -> list += StreamTry(u, null, mapOf("User-Agent" to ua), okhttp = false, urlIndex = i) } }
+        urls.forEachIndexed { i, u ->
+            if (u.contains(".m3u8") || !Regex("\\.[a-zA-Z0-9]{2,4}(\\?|$)").containsMatchIn(u.substringAfterLast('/')))
+                list += StreamTry(u, MimeTypes.APPLICATION_M3U8, h, okhttp = false, urlIndex = i)
+        }
+        urls.forEachIndexed { i, u -> list += StreamTry(u, null, h, okhttp = true, urlIndex = i) }
+        val portalId = state.activePortal?.id ?: -1L
+        val known = Recipes.get(portalId, state.store)
+        val ordered = list.distinct().let { l -> if (known == null) l else l.filter { it.recipe == known } + l.filter { it.recipe != known } }
+        onWorked = { r -> Recipes.put(portalId, state.store, r) }
+        candidates = ordered
         total = candidates.size
         start(0)
     }
@@ -135,8 +159,8 @@ class StreamController(ctx: Context) {
                 .setUserAgent(ua)
                 .setDefaultRequestProperties(extra)
                 .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(15_000)
-                .setReadTimeoutMs(30_000)
+                .setConnectTimeoutMs(8_000)
+                .setReadTimeoutMs(20_000)
         }
         val b = MediaItem.Builder().setUri(c.url)
         if (c.mime != null) b.setMimeType(c.mime)

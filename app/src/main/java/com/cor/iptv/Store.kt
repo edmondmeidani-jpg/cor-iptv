@@ -42,5 +42,8 @@ class Store(context: Context) {
             return mac
         }
 
+    fun recipe(portalId: Long): String? = p.getString("recipe_$portalId", null)
+    fun setRecipe(portalId: Long, r: String) = p.edit().putString("recipe_$portalId", r).apply()
+
     fun nextId(): Long = (portals.maxOfOrNull { it.id } ?: 0L) + 1L
 }
