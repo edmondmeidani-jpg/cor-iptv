@@ -71,6 +71,8 @@ suspend fun loadItems(state: AppState, section: Section, cat: String): List<Item
 @Composable
 fun BrowseScreen(state: AppState, section: Section) {
     var selected by remember(section) { mutableStateOf(ALL) }
+    // Movies/series: wait until the first category is chosen, so the whole library is never loaded by mistake.
+    var picked by remember(section) { mutableStateOf(section == Section.LIVE) }
     var loadingCats by remember { mutableStateOf(false) }
     var loadingItems by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -86,19 +88,22 @@ fun BrowseScreen(state: AppState, section: Section) {
         try {
             state.categories[section] = p.categories(section)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             error = e.message ?: "error"
+        } finally {
+            loadingCats = false
         }
-        loadingCats = false
     }
     LaunchedEffect(cats) {
         // Movies and series: open the first category instead of loading the whole library at once.
         if (section != Section.LIVE && selected == ALL && !cats.isNullOrEmpty()) {
             cats.firstOrNull { !it.isAdult }?.let { selected = it.id }
         }
+        if (cats != null) picked = true
     }
     val listKey = if (selected == FAV) cacheKey(section, ALL) else cacheKey(section, selected)
-    LaunchedEffect(section, selected, state.dataVersion, retry, cats) {
-        if (cats == null) return@LaunchedEffect
+    LaunchedEffect(section, selected, state.dataVersion, retry, cats, picked) {
+        if (cats == null || !picked) return@LaunchedEffect
         val cat = if (selected == FAV) ALL else selected
         if (state.items[cacheKey(section, cat)] != null) return@LaunchedEffect
         loadingItems = true
@@ -106,9 +111,11 @@ fun BrowseScreen(state: AppState, section: Section) {
         try {
             loadItems(state, section, cat)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             error = e.message ?: "error"
+        } finally {
+            loadingItems = false
         }
-        loadingItems = false
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -137,6 +144,7 @@ fun BrowseScreen(state: AppState, section: Section) {
                 } else {
                     selected = id
                 }
+                picked = true
                 Unit
             }
             if (wide) {
@@ -279,6 +287,7 @@ fun SeriesScreen(state: AppState) {
             eps = e
             if (season < 0) season = e.firstOrNull()?.season ?: 1
         } catch (ex: Exception) {
+            if (ex is kotlinx.coroutines.CancellationException) throw ex
             error = true
         }
     }

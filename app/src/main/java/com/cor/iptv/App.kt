@@ -319,6 +319,7 @@ fun HomeScreen(state: AppState) {
                 state.account = p.account()
                 state.accountError = false
             } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
                 state.accountError = true
             }
         }
