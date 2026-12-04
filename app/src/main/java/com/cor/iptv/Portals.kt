@@ -86,7 +86,7 @@ fun PortalsScreen(state: AppState) {
                 Triple(PortalKind.XTREAM, PIcon.KEY, Triple(state.s("xtream"), state.s("xtreamSub"), listOf(Color(0xFFF6D29A), Color(0xFF9A6A34), Color(0xFFE2B067)))),
                 Triple(PortalKind.M3U, PIcon.DOC, Triple(state.s("m3u"), state.s("m3uSub"), listOf(Color(0xFF9FF5EA), Color(0xFF17958C), Color(0xFF2FD6C8)))),
             )
-            val cardH = if (wide) (if (state.portals.isEmpty()) 380.dp else 250.dp) else 150.dp
+            val cardH = if (wide) (if (state.portals.isEmpty()) 340.dp else 230.dp) else 150.dp
             @Composable
             fun typeCard(i: Int, mod: Modifier) {
                 val (kind, icon, t) = types[i]
@@ -187,8 +187,8 @@ private fun TypeCard(title: String, sub: String, icon: PIcon, light: Color, dark
                 Column(Modifier.fillMaxSize().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     PremiumIcon(icon, Modifier.size(h * 0.36f), light, dark)
                     Spacer(Modifier.height(h * 0.07f))
-                    GoldTitle(title, if (h > 300.dp) 52 else 38, serif = false)
-                    Text(sub, color = C.white, fontSize = if (h > 300.dp) 24.sp else 18.sp, maxLines = 1)
+                    GoldTitle(title, if (h > 300.dp) 46 else 36, serif = false)
+                    Text(sub, color = C.white, fontSize = if (h > 300.dp) 22.sp else 17.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             } else {
                 Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {

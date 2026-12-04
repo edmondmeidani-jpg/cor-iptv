@@ -58,6 +58,21 @@ import java.util.Locale
 
 @Composable
 fun CorApp(store: Store, onExit: () -> Unit) {
+    // TVs and big landscape screens: lay the UI out on a 1280-wide canvas, so it fits any TV (960, 1280 or 1920 dp wide).
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val isTv = (cfg.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    val scaleUi = isTv || (cfg.screenWidthDp >= 900 && cfg.screenWidthDp > cfg.screenHeightDp)
+    val d = androidx.compose.ui.platform.LocalDensity.current
+    if (scaleUi && cfg.screenWidthDp > 0) {
+        val nd = androidx.compose.ui.unit.Density(d.density * cfg.screenWidthDp / 1280f, 1f)
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides nd) { CorAppContent(store, onExit) }
+    } else {
+        CorAppContent(store, onExit)
+    }
+}
+
+@Composable
+private fun CorAppContent(store: Store, onExit: () -> Unit) {
     val state = remember { AppState(store) }
     MaterialTheme(colorScheme = darkColorScheme(primary = C.gold, background = Color(0xFF0E1640), surface = Color(0xFF1A1248)), typography = premiumTypography()) {
         Box(Modifier.fillMaxSize().background(C.bg)) {
@@ -434,7 +449,7 @@ private fun PremiumCardBody(c: CardDef, modifier: Modifier, tall: Boolean) {
                 PremiumIcon(c.icon, Modifier.size(if (tall) 120.dp else 62.dp), c.light, c.dark)
                 Spacer(Modifier.height(if (tall) 34.dp else 10.dp))
                 Text(c.title, maxLines = 1, softWrap = false,
-                    style = androidx.compose.ui.text.TextStyle(brush = C.goldText, fontSize = if (tall) 46.sp else 22.sp, fontWeight = FontWeight.Bold, fontFamily = C.condensed,
+                    style = androidx.compose.ui.text.TextStyle(brush = C.goldText, fontSize = if (tall) (if (c.title.length > 10) 32.sp else if (c.title.length > 8) 38.sp else 46.sp) else (if (c.title.length > 10) 17.sp else 22.sp), fontWeight = FontWeight.Bold, fontFamily = C.condensed,
                         shadow = androidx.compose.ui.graphics.Shadow(Color(0xAA000000), androidx.compose.ui.geometry.Offset(0f, 3f), 8f)))
                 if (c.sub.isNotBlank()) Text(c.sub, color = C.white, fontSize = if (tall) 24.sp else 14.sp, maxLines = 1)
             }
