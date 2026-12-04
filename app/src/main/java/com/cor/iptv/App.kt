@@ -125,11 +125,20 @@ fun Header(state: AppState, title: String? = null, showBack: Boolean = false) {
                 Spacer(Modifier.weight(1f))
             }
             FocusCard(onClick = { state.go(Screen.SEARCH) }, shape = RoundedCornerShape(50)) {
-                Text(
-                    if (narrow) "⌕" else "⌕  " + state.s("search"),
-                    color = C.text, fontSize = if (narrow) 22.sp else 20.sp, maxLines = 1, softWrap = false,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                )
+                Row(
+                    Modifier.padding(horizontal = if (narrow) 12.dp else 16.dp, vertical = if (narrow) 7.dp else 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.Icon(
+                        androidx.compose.material.icons.Icons.Filled.Search, contentDescription = null,
+                        tint = C.gold, modifier = Modifier.size(if (narrow) 18.dp else 22.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        state.s("search"), color = C.text, fontSize = if (narrow) 14.sp else 18.sp,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                    )
+                }
             }
             Spacer(Modifier.width(if (narrow) 10.dp else 18.dp))
             if (!narrow) {
