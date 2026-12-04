@@ -38,23 +38,23 @@ jobs:
         if: success()
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/Cor-IPTV-v1.0.0.apk
+          cp app/build/outputs/apk/release/app-release.apk out/Cor-IPTV.apk
 
       - name: Upload APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: Cor-IPTV-APK
-          path: out/Cor-IPTV-v1.0.0.apk
+          path: out/Cor-IPTV.apk
 
       - name: Publish APK as release
         if: success()
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0-build${{ github.run_number }}
-          name: Cor IPTV 1.0.0 (build ${{ github.run_number }})
-          files: out/Cor-IPTV-v1.0.0.apk
-          body: Shkarko Cor-IPTV-v1.0.0.apk dhe instaloje në TV ose telefon.
+          tag_name: v1.0-build${{ github.run_number }}
+          name: Cor IPTV (build ${{ github.run_number }})
+          files: out/Cor-IPTV.apk
+          body: Shkarko Cor-IPTV.apk dhe instaloje në TV ose telefon.
 
       - name: Save build log on failure
         if: failure()

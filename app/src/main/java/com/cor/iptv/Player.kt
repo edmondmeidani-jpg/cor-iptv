@@ -57,6 +57,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import kotlinx.coroutines.delay
 
 private fun fmtTime(ms: Long): String {
@@ -90,19 +92,21 @@ fun PlayerScreen(state: AppState) {
     var overlayTick by remember { mutableIntStateOf(0) }
     var attempt by remember(mediaKey) { mutableIntStateOf(0) }
     var failed by remember(mediaKey) { mutableStateOf(false) }
-    var candidates by remember(mediaKey) { mutableStateOf<List<Pair<String, String?>>>(emptyList()) }
+    var candidates by remember(mediaKey) { mutableStateOf<List<Triple<String, String?, Map<String, String>>>>(emptyList()) }
+    var lastError by remember(mediaKey) { mutableStateOf("") }
     var epg by remember(mediaKey) { mutableStateOf<List<EpgEntry>>(emptyList()) }
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf(0L) }
     val focus = remember { FocusRequester() }
 
     val exo = remember {
-        val load = DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 2_000, 4_000).build()
-        val ds = OkHttpDataSource.Factory(Net.client).setUserAgent(Net.UA)
-        ExoPlayer.Builder(ctx)
-            .setLoadControl(load)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(ds))
-            .build()
+        val load = DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 1_500, 3_000).build()
+        ExoPlayer.Builder(ctx).setLoadControl(load).build()
+    }
+    val extractors = remember {
+        DefaultExtractorsFactory().setTsExtractorFlags(
+            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+        )
     }
 
     DisposableEffect(exo) {
@@ -117,6 +121,8 @@ fun PlayerScreen(state: AppState) {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                val cause = error.cause?.message?.take(120) ?: ""
+                lastError = error.errorCodeName + if (cause.isNotBlank()) " · $cause" else ""
                 attempt += 1
             }
         }
@@ -140,7 +146,14 @@ fun PlayerScreen(state: AppState) {
         } catch (e: Exception) {
             emptyList()
         }
-        candidates = urls.map { it to null } + urls.map { it to MimeTypes.APPLICATION_M3U8 }
+        val h = p.playHeaders()
+        val alt = mapOf("User-Agent" to Net.UA)
+        val list = ArrayList<Triple<String, String?, Map<String, String>>>()
+        urls.forEach { list += Triple(it, null, h) }
+        urls.filter { it.contains(".m3u8") || !Regex("\\.[a-zA-Z0-9]{2,4}(\\?|$)").containsMatchIn(it.substringAfterLast('/')) }
+            .forEach { list += Triple(it, MimeTypes.APPLICATION_M3U8, h) }
+        if (item?.section == Section.LIVE && state.activePortal?.kind != PortalKind.MAC) urls.forEach { list += Triple(it, null, alt) }
+        candidates = list
         attempt = 0
         if (urls.isEmpty()) failed = true
     }
@@ -148,16 +161,18 @@ fun PlayerScreen(state: AppState) {
     // Play the current candidate, moving on to the next one (and retrying) after errors.
     LaunchedEffect(candidates, attempt) {
         if (candidates.isEmpty()) return@LaunchedEffect
-        val maxAttempts = candidates.size * 3
-        if (attempt >= maxAttempts) {
+        if (attempt >= candidates.size) {
             failed = true
             return@LaunchedEffect
         }
-        if (attempt >= candidates.size) delay(2_000)
-        val (url, mime) = candidates[attempt % candidates.size]
+        val (url, mime, headers) = candidates[attempt]
+        val ds = OkHttpDataSource.Factory(Net.client)
+            .setUserAgent(headers["User-Agent"] ?: Net.PLAYER_UA)
+            .setDefaultRequestProperties(headers - "User-Agent")
         val b = MediaItem.Builder().setUri(url)
         if (mime != null) b.setMimeType(mime)
-        exo.setMediaItem(b.build())
+        val source = DefaultMediaSourceFactory(ds, extractors).createMediaSource(b.build())
+        exo.setMediaSource(source)
         exo.prepare()
         exo.playWhenReady = true
     }
@@ -255,6 +270,7 @@ fun PlayerScreen(state: AppState) {
                 Text("⚠", fontSize = 40.sp, color = C.orange)
                 Title(state.s("errCh"), 20)
                 Dim(state.s("errChTxt"), 14, lines = 3)
+                if (lastError.isNotBlank()) Dim(lastError, 11, C.orange, lines = 3)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Pill(state.s("retry"), onClick = { failed = false; attempt = 0; candidates = candidates.toList() }, primary = true)
                     if (!isEpisode && state.playList.size > 1) Pill(state.s("nextCh"), onClick = { step(1) })
@@ -268,7 +284,7 @@ fun PlayerScreen(state: AppState) {
             ) {
                 CircularProgressIndicator(color = C.gold, modifier = Modifier.size(56.dp))
                 Spacer(Modifier.height(10.dp))
-                Text(if (attempt > 0) state.s("reconnecting") + " " + (attempt + 1) else state.s("buffering") + "…", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(if (attempt > 0) state.s("reconnecting") + " " + (attempt + 1) + "/" + candidates.size.coerceAtLeast(1) else state.s("buffering") + "…", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
 

@@ -17,6 +17,8 @@ interface Provider {
     suspend fun streamUrls(item: Item): List<String>
     suspend fun episodeUrls(series: Item, ep: Episode): List<String>
     suspend fun epg(item: Item): List<EpgEntry>
+    /** HTTP headers the stream server expects from the player. */
+    fun playHeaders(): Map<String, String> = mapOf("User-Agent" to Net.PLAYER_UA)
 }
 
 object Providers {
@@ -119,7 +121,7 @@ class XtreamProvider(private val p: Portal) : Provider {
     private fun u() = Providers.enc(p.user) + "/" + Providers.enc(p.pass)
 
     override suspend fun streamUrls(item: Item): List<String> = when (item.section) {
-        Section.LIVE -> listOf("$base/live/${u()}/${item.id}.m3u8", "$base/live/${u()}/${item.id}.ts", "$base/${u()}/${item.id}")
+        Section.LIVE -> listOf("$base/live/${u()}/${item.id}.ts", "$base/live/${u()}/${item.id}.m3u8", "$base/${u()}/${item.id}")
         Section.MOVIES -> listOf("$base/movie/${u()}/${item.id}.${item.extension.ifBlank { "mp4" }}")
         Section.SERIES -> emptyList()
     }
@@ -155,6 +157,8 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
     }
     private var endpoint: String? = null
     private var token: String = ""
+
+    override fun playHeaders(): Map<String, String> = headers() - "Authorization"
 
     private fun headers(): Map<String, String> {
         val h = HashMap<String, String>()
