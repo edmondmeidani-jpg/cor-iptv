@@ -86,6 +86,12 @@ fun BrowseScreen(state: AppState, section: Section) {
         }
         loadingCats = false
     }
+    LaunchedEffect(cats) {
+        // Movies and series: open the first category instead of loading the whole library at once.
+        if (section != Section.LIVE && selected == ALL && !cats.isNullOrEmpty()) {
+            cats.firstOrNull { !it.isAdult }?.let { selected = it.id }
+        }
+    }
     val listKey = if (selected == FAV) cacheKey(section, ALL) else cacheKey(section, selected)
     LaunchedEffect(section, selected, state.dataVersion, retry, cats) {
         if (cats == null) return@LaunchedEffect

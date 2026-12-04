@@ -231,7 +231,7 @@ fun HomeScreen(state: AppState) {
                 state.accountError = true
             }
         }
-        for (sec in Section.values()) runCatching { loadItems(state, sec, ALL) }
+        runCatching { loadItems(state, Section.LIVE, ALL) }
     }
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
     fun count(sec: Section, word: String): String = state.items[sec.name + "|" + ALL]?.size?.let { "%,d".format(it).replace(',', ' ') + " " + word } ?: ""

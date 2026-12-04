@@ -69,6 +69,9 @@ class StreamController(ctx: Context) {
     private var candidates: List<StreamTry> = emptyList()
     private var released = false
     private var onWorked: ((String) -> Unit)? = null
+    private var readyOnce = false
+    private var reconnects = 0
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     init {
         exo.addListener(object : Player.Listener {
@@ -76,6 +79,8 @@ class StreamController(ctx: Context) {
                 buffering = st == Player.STATE_BUFFERING || (st == Player.STATE_IDLE && !failed)
                 if (st == Player.STATE_READY) {
                     failed = false
+                    readyOnce = true
+                    reconnects = 0
                     candidates.getOrNull(attempt)?.let { c -> onWorked?.invoke(c.recipe) }
                 }
             }
@@ -85,6 +90,21 @@ class StreamController(ctx: Context) {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                if (released) return
+                // Live HLS fell behind: jump back to the live edge.
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+                    exo.seekToDefaultPosition()
+                    exo.prepare()
+                    return
+                }
+                // The stream was playing and dropped: reconnect to the same address a few times.
+                if (readyOnce && reconnects < 6) {
+                    reconnects++
+                    buffering = true
+                    val again = attempt
+                    main.postDelayed({ if (!released) start(again, keepReady = true) }, 800L * reconnects)
+                    return
+                }
                 val cause = error.cause?.message?.take(120) ?: ""
                 lastError = error.errorCodeName + if (cause.isNotBlank()) " · $cause" else ""
                 candidates.getOrNull(attempt)?.let { c ->
@@ -100,6 +120,7 @@ class StreamController(ctx: Context) {
 
     suspend fun load(state: AppState, item: Item?, series: Item?, episode: Episode?) {
         if (released) return
+        main.removeCallbacksAndMessages(null)
         exo.stop()
         failed = false
         buffering = true
@@ -149,8 +170,12 @@ class StreamController(ctx: Context) {
         start(0)
     }
 
-    private fun start(i: Int) {
+    private fun start(i: Int, keepReady: Boolean = false) {
         if (released) return
+        if (!keepReady) {
+            readyOnce = false
+            reconnects = 0
+        }
         attempt = i
         if (i >= candidates.size) {
             failed = true
@@ -179,6 +204,7 @@ class StreamController(ctx: Context) {
 
     fun release() {
         released = true
+        main.removeCallbacksAndMessages(null)
         exo.release()
     }
 }
