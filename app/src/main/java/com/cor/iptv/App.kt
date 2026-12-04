@@ -245,9 +245,10 @@ fun ErrorBox(state: AppState, title: String, text: String, onRetry: () -> Unit) 
 @Composable
 fun LanguageScreen(state: AppState, first: Boolean) {
     val fr = remember { FocusRequester() }
+    FancyBackground(Modifier.fillMaxSize())
     Column(Modifier.fillMaxSize().padding(24.dp)) {
         RowGap(12.dp) {
-            Image(painterResource(R.drawable.logo), null, Modifier.size(56.dp))
+            Image(painterResource(R.drawable.logo), null, Modifier.size(72.dp))
             Title(if (first) I18n.t("en", "welcome") + " · Cor IPTV" else state.s("chooseLang"), 24)
         }
         Spacer(Modifier.height(16.dp))

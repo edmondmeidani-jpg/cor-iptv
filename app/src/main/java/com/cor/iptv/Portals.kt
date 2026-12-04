@@ -43,6 +43,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.DialogProperties
 
 @Composable
@@ -51,6 +54,7 @@ fun PortalsScreen(state: AppState) {
     var deleting by remember { mutableStateOf<Portal?>(null) }
     var qr by remember { mutableStateOf(false) }
 
+    FancyBackground(Modifier.fillMaxSize())
     Column(Modifier.fillMaxSize()) {
         Header(state, title = state.s("portals"), showBack = true)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -61,7 +65,22 @@ fun PortalsScreen(state: AppState) {
         }
         Spacer(Modifier.height(14.dp))
         if (state.portals.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Dim(state.s("noP"), 18) }
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.widthIn(max = 560.dp).fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x14FFFFFF))), RoundedCornerShape(32.dp))
+                        .border(1.5.dp, Brush.linearGradient(listOf(Color(0xFFFFC970), Color(0xFF8A5CFF), Color(0xFF4F86FF))), RoundedCornerShape(32.dp))
+                        .padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Image(painterResource(R.drawable.logo), null, Modifier.size(130.dp))
+                    Text(state.s("welcome"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                    Dim(state.s("noP"), 16, Color(0xDDFFFFFF), lines = 2)
+                    Pill("+ " + state.s("addP"), onClick = { editing = Portal(0L, "", PortalKind.MAC, "http://", mac = state.store.deviceMac) }, primary = true)
+                    Pill("▦ QR · " + state.s("qrTitleTv"), onClick = { qr = true })
+                }
+            }
         } else {
             LazyColumn(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(state.portals, key = { it.id }) { p ->
@@ -148,12 +167,17 @@ fun PortalEditor(state: AppState, start: Portal, onDismiss: () -> Unit, onSave: 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth(0.94f)
-                .background(Color(0xFF1E0F55), RoundedCornerShape(22.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF2A1670), Color(0xFF170A45))), RoundedCornerShape(26.dp))
+                .border(1.5.dp, Brush.linearGradient(listOf(Color(0xFFFFC970), Color(0xFF8A5CFF), Color(0xFF4F86FF))), RoundedCornerShape(26.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Title(if (start.id == 0L) state.s("addP") else state.s("editTitle"), 20)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.logo), null, Modifier.size(44.dp))
+                Spacer(Modifier.width(12.dp))
+                Title(if (start.id == 0L) state.s("addP") else state.s("editTitle"), 22)
+            }
             RowGap(8.dp) {
                 listOf(PortalKind.MAC to "Portal MAC", PortalKind.XTREAM to "Xtream", PortalKind.M3U to "M3U").forEach { (k, n) ->
                     FocusCard(onClick = { kind = k }, shape = RoundedCornerShape(50), selected = k == kind) {

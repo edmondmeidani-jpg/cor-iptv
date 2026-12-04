@@ -193,3 +193,26 @@ fun HintBar(state: AppState, modifier: Modifier = Modifier) {
         item("Ⓞ", C.dim, "OK / " + state.s("play"), null)
     }
 }
+
+/** Soft coloured glows + light streaks used behind the welcome / portal screens. */
+@Composable
+fun FancyBackground(modifier: Modifier = Modifier) {
+    Box(modifier) {
+        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            drawRect(Brush.verticalGradient(listOf(Color(0xFF1A0B4A), Color(0xFF12073A), Color(0xFF080420))))
+            drawCircle(Brush.radialGradient(listOf(Color(0x66FF8A3D), Color(0x00FF8A3D)), center = androidx.compose.ui.geometry.Offset(w * 0.08f, h * 0.18f), radius = w * 0.45f), radius = w * 0.45f, center = androidx.compose.ui.geometry.Offset(w * 0.08f, h * 0.18f))
+            drawCircle(Brush.radialGradient(listOf(Color(0x664F86FF), Color(0x004F86FF)), center = androidx.compose.ui.geometry.Offset(w * 0.95f, h * 0.35f), radius = w * 0.5f), radius = w * 0.5f, center = androidx.compose.ui.geometry.Offset(w * 0.95f, h * 0.35f))
+            drawCircle(Brush.radialGradient(listOf(Color(0x55B05CFF), Color(0x00B05CFF)), center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.95f), radius = w * 0.6f), radius = w * 0.6f, center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.95f))
+            // little stars
+            val r = java.util.Random(7)
+            repeat(60) {
+                val x = r.nextFloat() * w
+                val y = r.nextFloat() * h
+                drawCircle(Color.White.copy(alpha = 0.15f + r.nextFloat() * 0.35f), radius = 1f + r.nextFloat() * 2f, center = androidx.compose.ui.geometry.Offset(x, y))
+            }
+        }
+        Streaks(Modifier.matchParentSize())
+    }
+}
