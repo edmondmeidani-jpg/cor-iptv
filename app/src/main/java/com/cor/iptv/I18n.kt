@@ -2,7 +2,7 @@ package com.cor.iptv
 
 // Generated from the Cor IPTV design translations (12 languages).
 object I18n {
-    val langs = listOf("sq", "en", "fr", "de", "it", "tr", "es", "pt", "nl", "el", "mk", "hr")
+    val langs = listOf("en", "sq", "fr", "de", "it", "tr", "es", "pt", "nl", "el", "mk", "hr")
     private val data: Map<String, Map<String, String>> = mapOf(
         "sq" to mapOf(
             "name" to "Shqip",
@@ -1241,6 +1241,27 @@ object I18n {
             "qrTitleTv" to "Dodaj portal mobitelom"
         )
     )
-    fun t(lang: String, key: String): String = data[lang]?.get(key) ?: data["en"]?.get(key) ?: key
+    private val extra: Map<String, Map<String, String>> = mapOf(
+        "en" to mapOf("days" to "days", "channels" to "channels", "switchP" to "Switch Portal", "refreshList" to "Refresh List",
+            "macPortal" to "MAC Portal", "macPortalSub" to "Connect with MAC Address", "xtream" to "Xtream Codes", "xtreamSub" to "Server, Username & Password",
+            "m3u" to "M3U Playlist", "m3uSub" to "Load URL or M3U File", "saved" to "Saved Playlists", "scanPhone" to "Scan with phone",
+            "account" to "Account & Portal", "videoPlayer" to "Video & Player", "langSubs" to "Language & Subtitles", "aboutApp" to "About App",
+            "deviceMac" to "Device MAC Address", "activePortal" to "Active Portal", "decoder" to "Video Decoder", "decoderV" to "Hardware HW+",
+            "format" to "Stream Format", "formatV" to "HLS .m3u8 / TS (auto)", "expiresIn" to "Expires in", "audioSubs" to "Audio & Subtitles",
+            "fullScreen" to "Full Screen", "audio" to "Audio", "subs" to "Subtitles", "subsOff" to "Off", "noTracks" to "Only one track",
+            "epg" to "EPG", "epgGuide2" to "EPG Guide", "watchNow" to "Watch Now", "episodes" to "Episodes", "addFav" to "Add to Favorites",
+            "removeFav" to "Remove from Favorites", "manage" to "Manage", "parental" to "Parental Control"),
+        "sq" to mapOf("days" to "ditë", "channels" to "kanale", "switchP" to "Ndrysho Portalin", "refreshList" to "Rifresko Listën",
+            "macPortal" to "Portal MAC", "macPortalSub" to "Lidhu me adresën MAC", "xtream" to "Xtream Codes", "xtreamSub" to "Serveri, përdoruesi & fjalëkalimi",
+            "m3u" to "Lista M3U", "m3uSub" to "Ngarko URL ose skedar M3U", "saved" to "Listat e ruajtura", "scanPhone" to "Skano me telefon",
+            "account" to "Llogaria & Portali", "videoPlayer" to "Video & Player", "langSubs" to "Gjuha & Titrat", "aboutApp" to "Rreth aplikacionit",
+            "deviceMac" to "Adresa MAC e pajisjes", "activePortal" to "Portali aktiv", "decoder" to "Dekoduesi i videos", "decoderV" to "Harduer HW+",
+            "format" to "Formati i transmetimit", "formatV" to "HLS .m3u8 / TS (automatik)", "expiresIn" to "Mbaron pas", "audioSubs" to "Audio & Titra",
+            "fullScreen" to "Ekran i plotë", "audio" to "Audio", "subs" to "Titrat", "subsOff" to "Pa titra", "noTracks" to "Vetëm një gjuhë",
+            "epg" to "EPG", "epgGuide2" to "Guida EPG", "watchNow" to "Shiko tani", "episodes" to "Episodet", "addFav" to "Shto te të preferuarat",
+            "removeFav" to "Hiq nga të preferuarat", "manage" to "Menaxho", "parental" to "Kontrolli prindëror"),
+    )
+
+    fun t(lang: String, key: String): String = extra[lang]?.get(key) ?: data[lang]?.get(key) ?: extra["en"]?.get(key) ?: data["en"]?.get(key) ?: key
     fun langName(lang: String): String = data[lang]?.get("name") ?: lang
 }

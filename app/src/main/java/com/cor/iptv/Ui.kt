@@ -30,20 +30,73 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 
 object C {
-    val bg = Brush.radialGradient(listOf(Color(0xFF2A1170), Color(0xFF170A45), Color(0xFF0B0626)), radius = 1800f)
-    val gold = Color(0xFFFFC94D)
-    val gold2 = Color(0xFFF0A92E)
-    val text = Color(0xFFF4F1FF)
-    val dim = Color(0xFFC9C0F0)
-    val glass = Color(0x14FFFFFF)
-    val glassBorder = Color(0x2EDCC8FF)
-    val red = Color(0xFFFF4D5E)
-    val green = Color(0xFF4FE0A5)
+    val bg = Brush.verticalGradient(listOf(Color(0xFF0E1640), Color(0xFF1A1248), Color(0xFF0A2A3A)))
+    val gold = Color(0xFFF2C887)
+    val gold2 = Color(0xFFC99A5B)
+    val text = Color(0xFFF6E3C3)
+    val white = Color(0xFFFFF7EA)
+    val dim = Color(0xFFCDBB9E)
+    val glass = Color(0x40202A60)
+    val glassBorder = Color(0x66E9C48A)
+    val red = Color(0xFFFF6B6B)
+    val green = Color(0xFF5FE0A8)
     val orange = Color(0xFFFFB057)
-    val goldBrush = Brush.verticalGradient(listOf(Color(0xFFFFD76A), Color(0xFFF0A92E)))
+    val blue = Color(0xFF4F7BFF)
+    val purple = Color(0xFFA35CFF)
+    val teal = Color(0xFF2FD6C8)
+    val goldBrush = Brush.verticalGradient(listOf(Color(0xFFE2B067), Color(0xFFB07A3A), Color(0xFF8A5A28)))
+    val goldText = Brush.verticalGradient(listOf(Color(0xFFFFE7B8), Color(0xFFE8B36A), Color(0xFFC08A4A)))
+    val rim = Brush.linearGradient(listOf(Color(0xCCF6D79C), Color(0x55E9C48A), Color(0xAAF6D79C)))
+    val glassFill = Brush.verticalGradient(listOf(Color(0x66404C8C), Color(0x40222C66), Color(0x5A1A2050)))
+    val condensed: androidx.compose.ui.text.font.FontFamily by lazy {
+        androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL))
+    }
 }
+
+/** The whole app uses Roboto Condensed (built into Android) like the Premium design. */
+fun premiumTypography(): androidx.compose.material3.Typography {
+    val t = androidx.compose.material3.Typography()
+    val f = C.condensed
+    return t.copy(
+        displayLarge = t.displayLarge.copy(fontFamily = f), displayMedium = t.displayMedium.copy(fontFamily = f), displaySmall = t.displaySmall.copy(fontFamily = f),
+        headlineLarge = t.headlineLarge.copy(fontFamily = f), headlineMedium = t.headlineMedium.copy(fontFamily = f), headlineSmall = t.headlineSmall.copy(fontFamily = f),
+        titleLarge = t.titleLarge.copy(fontFamily = f), titleMedium = t.titleMedium.copy(fontFamily = f), titleSmall = t.titleSmall.copy(fontFamily = f),
+        bodyLarge = t.bodyLarge.copy(fontFamily = f), bodyMedium = t.bodyMedium.copy(fontFamily = f), bodySmall = t.bodySmall.copy(fontFamily = f),
+        labelLarge = t.labelLarge.copy(fontFamily = f), labelMedium = t.labelMedium.copy(fontFamily = f), labelSmall = t.labelSmall.copy(fontFamily = f),
+    )
+}
+
+/** The silk background of the Premium design. */
+@Composable
+fun SilkBackground(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Image(
+        androidx.compose.ui.res.painterResource(R.drawable.silk_bg), null, modifier,
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+    )
+}
+
+/** Gold serif text, used for the brand name and big titles. */
+@Composable
+fun GoldTitle(text: String, size: Int, modifier: Modifier = Modifier, serif: Boolean = true, weight: FontWeight = FontWeight.Bold, align: androidx.compose.ui.text.style.TextAlign? = null) {
+    Text(
+        text, modifier = modifier, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = align,
+        style = androidx.compose.ui.text.TextStyle(
+            brush = C.goldText, fontSize = size.sp, fontWeight = weight,
+            fontFamily = if (serif) androidx.compose.ui.text.font.FontFamily.Serif else C.condensed,
+            shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 3f), 8f),
+        ),
+    )
+}
+
+/** A glass panel with a thin gold rim. */
+fun Modifier.glassPanel(radius: Dp = 26.dp, rimAlpha: Float = 1f): Modifier {
+    val shape = RoundedCornerShape(radius)
+    return this.clip(shape).background(C.glassFill, shape).border(1.5.dp, C.rim, shape).graphicsAlpha(rimAlpha)
+}
+private fun Modifier.graphicsAlpha(a: Float): Modifier = if (a >= 1f) this else this
 
 /** A focusable, clickable card that lights up when selected with the remote. */
 @Composable
@@ -59,19 +112,31 @@ fun FocusCard(
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val sc by animateFloatAsState(if (focused) focusScale else 1f, label = "focus")
-    val border = when {
-        focused -> BorderStroke(3.dp, C.gold)
-        selected -> BorderStroke(2.dp, Color(0xFFFFE0A8))
-        else -> BorderStroke(1.5.dp, C.glassBorder)
+    val bgMod = when {
+        background != null -> Modifier.background(background, shape)
+        selected -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFFC9934E), Color(0xFF8E6230), Color(0xFF6A4520))), shape)
+        else -> Modifier.background(C.glassFill, shape)
     }
-    val bgMod = if (background != null) Modifier.background(background, shape)
-    else Modifier.background(if (selected) Color(0x33FFB060) else C.glass, shape)
+    val borderMod = when {
+        focused -> Modifier.border(3.dp, Brush.linearGradient(listOf(Color(0xFFFFF1CF), Color(0xFFF2C887), Color(0xFFFFE2A8))), shape)
+        selected -> Modifier.border(2.dp, Color(0xFFFFE0A8), shape)
+        else -> Modifier.border(1.2.dp, C.rim, shape)
+    }
     Box(
         modifier
-            .scale(sc)
+            .graphicsLayer {
+                scaleX = sc; scaleY = sc
+                if (focused) {
+                    shadowElevation = 28f
+                    this.shape = shape
+                    ambientShadowColor = Color(0xFFF2C887)
+                    spotShadowColor = Color(0xFFF2C887)
+                }
+            }
             .clip(shape)
             .then(bgMod)
-            .border(border, shape)
+            .then(if (focused) Modifier.background(Color(0x22FFE7B8), shape) else Modifier)
+            .then(borderMod)
             .clickable(interactionSource = src, indication = null, onClick = onClick),
     ) { content() }
 }
@@ -87,19 +152,19 @@ fun Pill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, prima
     ) {
         Text(
             text,
-            color = if (primary) Color(0xFF1A1033) else color,
+            color = if (primary) C.white else color,
             fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
+            fontSize = 17.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 22.dp, vertical = 11.dp),
         )
     }
 }
 
 @Composable
 fun Title(text: String, size: Int = 24) {
-    Text(text, color = C.text, fontSize = size.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, color = C.text, fontSize = size.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -112,24 +177,9 @@ fun RowGap(gap: Dp = 10.dp, content: @Composable () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) { content() }
 }
 
-/** The glowing light streaks behind the home tiles. */
+/** Kept for older screens: the silk background already carries the light. */
 @Composable
-fun Streaks(modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        fun streak(y0: Float, ctrl: Float, y1: Float, a: Color, b: Color, width: Float) {
-            val p = androidx.compose.ui.graphics.Path().apply {
-                moveTo(-w * 0.05f, h * y0)
-                quadraticBezierTo(w * 0.5f, h * ctrl, w * 1.05f, h * y1)
-            }
-            drawPath(p, Brush.horizontalGradient(listOf(a, Color(0x00FFFFFF), b)), style = androidx.compose.ui.graphics.drawscope.Stroke(width = width))
-            drawPath(p, Brush.horizontalGradient(listOf(a.copy(alpha = 0.25f), Color(0x00FFFFFF), b.copy(alpha = 0.25f))), style = androidx.compose.ui.graphics.drawscope.Stroke(width = width * 7f))
-        }
-        streak(0.18f, 0.42f, 0.16f, Color(0xFFFFB060), Color(0xFF5AB8FF), 4f)
-        streak(0.26f, 0.48f, 0.24f, Color(0xAAFF7A59), Color(0xAA9D7BFF), 2.5f)
-    }
-}
+fun Streaks(modifier: Modifier = Modifier) { Box(modifier) }
 
 /** Emoji flag / icon for a category name coming from the portal. */
 fun flagFor(name: String): String {
@@ -194,25 +244,8 @@ fun HintBar(state: AppState, modifier: Modifier = Modifier) {
     }
 }
 
-/** Soft coloured glows + light streaks used behind the welcome / portal screens. */
+/** Behind the welcome / portal screens: the silk background with a soft dark veil. */
 @Composable
 fun FancyBackground(modifier: Modifier = Modifier) {
-    Box(modifier) {
-        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
-            val w = size.width
-            val h = size.height
-            drawRect(Brush.verticalGradient(listOf(Color(0xFF1A0B4A), Color(0xFF12073A), Color(0xFF080420))))
-            drawCircle(Brush.radialGradient(listOf(Color(0x66FF8A3D), Color(0x00FF8A3D)), center = androidx.compose.ui.geometry.Offset(w * 0.08f, h * 0.18f), radius = w * 0.45f), radius = w * 0.45f, center = androidx.compose.ui.geometry.Offset(w * 0.08f, h * 0.18f))
-            drawCircle(Brush.radialGradient(listOf(Color(0x664F86FF), Color(0x004F86FF)), center = androidx.compose.ui.geometry.Offset(w * 0.95f, h * 0.35f), radius = w * 0.5f), radius = w * 0.5f, center = androidx.compose.ui.geometry.Offset(w * 0.95f, h * 0.35f))
-            drawCircle(Brush.radialGradient(listOf(Color(0x55B05CFF), Color(0x00B05CFF)), center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.95f), radius = w * 0.6f), radius = w * 0.6f, center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.95f))
-            // little stars
-            val r = java.util.Random(7)
-            repeat(60) {
-                val x = r.nextFloat() * w
-                val y = r.nextFloat() * h
-                drawCircle(Color.White.copy(alpha = 0.15f + r.nextFloat() * 0.35f), radius = 1f + r.nextFloat() * 2f, center = androidx.compose.ui.geometry.Offset(x, y))
-            }
-        }
-        Streaks(Modifier.matchParentSize())
-    }
+    Box(modifier.background(Color(0x14000000)))
 }

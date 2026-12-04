@@ -59,6 +59,7 @@ class StreamController(ctx: Context) {
         DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
     )
 
+    var zoom by mutableStateOf(false)
     var buffering by mutableStateOf(true)
     var playing by mutableStateOf(false)
     var failed by mutableStateOf(false)
@@ -221,6 +222,9 @@ fun StreamSurface(ctrl: StreamController, modifier: androidx.compose.ui.Modifier
                 keepScreenOn = true
                 setFocusable(false)
             }
+        },
+        update = { v ->
+            v.resizeMode = if (ctrl.zoom) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
         },
         modifier = modifier,
     )

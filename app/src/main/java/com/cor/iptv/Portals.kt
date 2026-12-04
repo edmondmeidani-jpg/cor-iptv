@@ -47,71 +47,91 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 
 @Composable
 fun PortalsScreen(state: AppState) {
     var editing by remember { mutableStateOf<Portal?>(null) }
     var deleting by remember { mutableStateOf<Portal?>(null) }
     var qr by remember { mutableStateOf(false) }
-
-    FancyBackground(Modifier.fillMaxSize())
-    Column(Modifier.fillMaxSize()) {
-        Header(state, title = state.s("portals"), showBack = true)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Pill("+ " + state.s("addP"), onClick = {
-                editing = Portal(0L, "", PortalKind.MAC, "http://", mac = state.store.deviceMac)
-            }, primary = true)
-            Pill("▦ QR · " + state.s("qrTitleTv"), onClick = { qr = true })
-        }
-        Spacer(Modifier.height(14.dp))
-        if (state.portals.isEmpty()) {
-            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Column(
-                    Modifier.widthIn(max = 560.dp).fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x14FFFFFF))), RoundedCornerShape(32.dp))
-                        .border(1.5.dp, Brush.linearGradient(listOf(Color(0xFFFFC970), Color(0xFF8A5CFF), Color(0xFF4F86FF))), RoundedCornerShape(32.dp))
-                        .padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Image(painterResource(R.drawable.logo), null, Modifier.size(130.dp))
-                    Text(state.s("welcome"), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                    Dim(state.s("noP"), 16, Color(0xDDFFFFFF), lines = 2)
-                    Pill("+ " + state.s("addP"), onClick = { editing = Portal(0L, "", PortalKind.MAC, "http://", mac = state.store.deviceMac) }, primary = true)
-                    Pill("▦ QR · " + state.s("qrTitleTv"), onClick = { qr = true })
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+    fun add(kind: PortalKind) {
+        editing = Portal(0L, "", kind, "http://", mac = if (kind == PortalKind.MAC) state.store.deviceMac else "")
+    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth > 700.dp
+        Column(Modifier.fillMaxSize().then(if (wide) Modifier else Modifier.verticalScroll(rememberScrollState()))) {
+            // top bar with the device MAC
+            Header(state, title = if (wide) null else state.s("portals"), showBack = state.portals.isNotEmpty())
+            if (wide) {
+                Row(Modifier.fillMaxWidth().padding(end = 40.dp, top = 6.dp), horizontalArrangement = Arrangement.End) {
+                    Column(
+                        Modifier.background(C.glassFill, RoundedCornerShape(18.dp)).border(1.2.dp, C.rim, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.End,
+                    ) {
+                        Text("Device MAC: " + state.store.deviceMac, color = C.text, fontSize = 16.sp)
+                        if (state.portals.isNotEmpty()) Text(state.s("saved") + ": " + state.portals.size, color = C.dim, fontSize = 14.sp)
+                    }
+                }
+            } else {
+                Text("Device MAC: " + state.store.deviceMac, color = C.text, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            }
+            val types = listOf(
+                Triple(PortalKind.MAC, PIcon.GLOBE, Triple(state.s("macPortal"), state.s("macPortalSub"), listOf(Color(0xFF9DB6FF), Color(0xFF3A52C8), Color(0xFF4F7BFF)))),
+                Triple(PortalKind.XTREAM, PIcon.KEY, Triple(state.s("xtream"), state.s("xtreamSub"), listOf(Color(0xFFF6D29A), Color(0xFF9A6A34), Color(0xFFE2B067)))),
+                Triple(PortalKind.M3U, PIcon.DOC, Triple(state.s("m3u"), state.s("m3uSub"), listOf(Color(0xFF9FF5EA), Color(0xFF17958C), Color(0xFF2FD6C8)))),
+            )
+            val cardH = if (wide) (if (state.portals.isEmpty()) 380.dp else 250.dp) else 150.dp
+            @Composable
+            fun typeCard(i: Int, mod: Modifier) {
+                val (kind, icon, t) = types[i]
+                val (title, sub, cols) = t
+                TypeCard(title, sub, icon, cols[0], cols[1], cols[2], cardH, wide, if (i == 0) mod.focusRequester(fr) else mod) { add(kind) }
+            }
+            if (wide) {
+                if (state.portals.isEmpty()) Spacer(Modifier.weight(0.5f)) else Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(34.dp)) {
+                    for (i in types.indices) typeCard(i, Modifier.weight(1f))
+                }
+            } else {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (i in types.indices) typeCard(i, Modifier.fillMaxWidth())
                 }
             }
-        } else {
-            LazyColumn(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(state.portals, key = { it.id }) { p ->
-                    val active = p.id == state.activePortal?.id
-                    Column(
-                        Modifier.fillMaxWidth()
-                            .background(if (active) Color(0x14FFC94D) else C.glass, RoundedCornerShape(18.dp))
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val badge = when (p.kind) { PortalKind.MAC -> "MAC"; PortalKind.XTREAM -> "XT"; PortalKind.M3U -> "M3U" }
-                            Box(Modifier.size(48.dp).background(Color(0xFF5B3DF0), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                                Text(badge, color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Title(p.name, 18)
-                                    if (active) Text("  ● " + state.s("active"), color = C.green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Dim(p.url, 13)
-                                if (active) Dim(state.s("exp") + ": " + (state.account?.expires?.ifBlank { "—" } ?: "…"), 13, C.green)
-                            }
-                        }
-                        RowGap(8.dp) {
-                            Pill(state.s("use"), onClick = { state.usePortal(p.id); state.home() }, color = C.green)
-                            Pill("✎ " + state.s("edit"), onClick = { editing = p })
-                            Pill("🗑 " + state.s("del"), onClick = { deleting = p }, color = Color(0xFFFF8A96))
-                        }
+            if (state.portals.isNotEmpty()) {
+                Spacer(Modifier.height(18.dp))
+                Text(state.s("saved"), color = C.gold, fontSize = if (wide) 24.sp else 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = if (wide) 52.dp else 18.dp))
+                Spacer(Modifier.height(8.dp))
+                val savedRow: @Composable () -> Unit = {
+                    state.portals.forEach { p -> SavedPortal(state, p, wide, onEdit = { editing = p }, onDelete = { deleting = p }) }
+                }
+                if (wide) {
+                    androidx.compose.foundation.lazy.LazyRow(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        items(state.portals, key = { it.id }) { p -> SavedPortal(state, p, wide, onEdit = { editing = p }, onDelete = { deleting = p }) }
                     }
+                } else {
+                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { savedRow() }
+                }
+            }
+            if (wide) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(14.dp))
+            val pills = listOf<Pair<String, () -> Unit>>(
+                state.s("scanPhone") to { qr = true },
+                state.s("settings") to { state.go(Screen.SETTINGS) },
+                state.s("language") + ": " + state.lang.uppercase() to { state.go(Screen.LANG) },
+                state.s("exit") to { state.exitAsk = true },
+            )
+            if (wide) {
+                Row(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(36.dp)) {
+                    pills.forEach { (t, f) -> GlossPill(t, f, Modifier.weight(1f), big = true) }
+                }
+            } else {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pills.chunked(2).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { (t, f) -> GlossPill(t, f, Modifier.weight(1f)) } } }
                 }
             }
         }
@@ -128,9 +148,9 @@ fun PortalsScreen(state: AppState) {
     }
     deleting?.let { d ->
         Dialog(onDismissRequest = { deleting = null }) {
-            Column(Modifier.background(Color(0xFF1E0F55), RoundedCornerShape(22.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Title(state.s("confirmDel"), 20)
-                Dim("„" + d.name + "“ · " + state.s("confirmTxt"), 14, lines = 4)
+            Column(Modifier.glassPanel(24.dp).background(Color(0xE60E1640)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Title(state.s("confirmDel"), 22)
+                Dim("„" + d.name + "“ · " + state.s("confirmTxt"), 16, lines = 4)
                 RowGap {
                     Pill(state.s("yes"), onClick = { state.savePortals(state.portals.filter { it.id != d.id }); deleting = null }, color = C.red)
                     Pill(state.s("cancel"), onClick = { deleting = null })
@@ -139,6 +159,81 @@ fun PortalsScreen(state: AppState) {
         }
     }
     if (qr) QrDialog(state) { qr = false }
+}
+
+@Composable
+private fun TypeCard(title: String, sub: String, icon: PIcon, light: Color, dark: Color, tint: Color, h: androidx.compose.ui.unit.Dp, wide: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.05f else 1f, label = "type")
+    val outer = RoundedCornerShape(30.dp)
+    val inner = RoundedCornerShape(24.dp)
+    Box(
+        modifier.height(h)
+            .graphicsLayer { scaleX = sc; scaleY = sc; shadowElevation = if (focused) 44f else 10f; shape = outer; ambientShadowColor = tint; spotShadowColor = tint }
+            .clip(outer)
+            .background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x14FFFFFF))), outer)
+            .border(1.5.dp, if (focused) tint else Color(0x55FFFFFF), outer)
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
+            .padding(10.dp),
+    ) {
+        Box(
+            Modifier.fillMaxSize().clip(inner)
+                .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.4f), dark.copy(alpha = 0.5f), Color(0xCC141A40))), inner)
+                .border(if (focused) 4.dp else 2.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFF1D6), tint, Color(0xFFF2C887), tint)), inner),
+        ) {
+            Box(Modifier.fillMaxWidth().height(h / 2.4f).background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF))), inner))
+            if (wide) {
+                Column(Modifier.fillMaxSize().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    PremiumIcon(icon, Modifier.size(h * 0.36f), light, dark)
+                    Spacer(Modifier.height(h * 0.07f))
+                    GoldTitle(title, if (h > 300.dp) 52 else 38, serif = false)
+                    Text(sub, color = C.white, fontSize = if (h > 300.dp) 24.sp else 18.sp, maxLines = 1)
+                }
+            } else {
+                Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PremiumIcon(icon, Modifier.size(70.dp), light, dark)
+                    Spacer(Modifier.width(18.dp))
+                    Column {
+                        GoldTitle(title, 28, serif = false)
+                        Text(sub, color = C.white, fontSize = 15.sp, maxLines = 2)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SavedPortal(state: AppState, p: Portal, wide: Boolean, onEdit: () -> Unit, onDelete: () -> Unit) {
+    val active = p.id == state.activePortal?.id
+    Column(
+        (if (wide) Modifier.width(460.dp) else Modifier.fillMaxWidth()).glassPanel(22.dp)
+            .then(if (active) Modifier.border(2.dp, C.gold, RoundedCornerShape(22.dp)) else Modifier)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val badge = when (p.kind) { PortalKind.MAC -> "MAC"; PortalKind.XTREAM -> "XT"; PortalKind.M3U -> "M3U" }
+            Box(Modifier.size(48.dp).background(C.goldBrush, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                Text(badge, color = C.white, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Title(p.name, 20)
+                    if (active) Text("  ● " + state.s("active"), color = C.green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+                Dim(p.url, 14)
+                if (active) Dim(state.s("exp") + ": " + (state.account?.expires?.ifBlank { "—" } ?: "…"), 14, C.green)
+            }
+        }
+        RowGap(8.dp) {
+            Pill(state.s("use"), onClick = { state.usePortal(p.id); state.home() }, primary = true)
+            Pill("✎ " + state.s("edit"), onClick = onEdit)
+            Pill("🗑 " + state.s("del"), onClick = onDelete, color = Color(0xFFFF8A96))
+        }
+    }
 }
 
 @Composable
@@ -167,19 +262,19 @@ fun PortalEditor(state: AppState, start: Portal, onDismiss: () -> Unit, onSave: 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth(0.94f)
-                .background(Brush.verticalGradient(listOf(Color(0xFF2A1670), Color(0xFF170A45))), RoundedCornerShape(26.dp))
-                .border(1.5.dp, Brush.linearGradient(listOf(Color(0xFFFFC970), Color(0xFF8A5CFF), Color(0xFF4F86FF))), RoundedCornerShape(26.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xF22A3270), Color(0xF2141A44))), RoundedCornerShape(26.dp))
+                .border(1.5.dp, C.rim, RoundedCornerShape(26.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.logo), null, Modifier.size(44.dp))
+                BrandLogo(44.dp)
                 Spacer(Modifier.width(12.dp))
                 Title(if (start.id == 0L) state.s("addP") else state.s("editTitle"), 22)
             }
             RowGap(8.dp) {
-                listOf(PortalKind.MAC to "Portal MAC", PortalKind.XTREAM to "Xtream", PortalKind.M3U to "M3U").forEach { (k, n) ->
+                listOf(PortalKind.MAC to state.s("macPortal"), PortalKind.XTREAM to "Xtream", PortalKind.M3U to "M3U").forEach { (k, n) ->
                     FocusCard(onClick = { kind = k }, shape = RoundedCornerShape(50), selected = k == kind) {
                         Text(n, color = C.text, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp))
                     }
@@ -228,7 +323,7 @@ fun QrDialog(state: AppState, onDismiss: () -> Unit) {
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Row(
-            Modifier.widthIn(max = 820.dp).fillMaxWidth(0.94f).background(Color(0xFF1E0F55), RoundedCornerShape(24.dp)).padding(24.dp),
+            Modifier.widthIn(max = 820.dp).fillMaxWidth(0.94f).background(Brush.verticalGradient(listOf(Color(0xF22A3270), Color(0xF2141A44))), RoundedCornerShape(24.dp)).border(1.5.dp, C.rim, RoundedCornerShape(24.dp)).padding(24.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

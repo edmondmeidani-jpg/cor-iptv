@@ -28,13 +28,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.horizontalScroll
+
+private class Tile(val label: String, val value: String, val wide: Boolean = false, val valueColor: Color? = null, val onClick: () -> Unit = {})
 
 @Composable
-private fun SettingRow(label: String, value: String, onClick: () -> Unit, valueColor: Color = C.gold) {
-    FocusCard(onClick = onClick, modifier = Modifier.fillMaxWidth().height(60.dp), focusScale = 1.02f) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Text(value, color = valueColor, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+private fun SettingTile(t: Tile, modifier: Modifier, big: Boolean) {
+    FocusCard(onClick = t.onClick, modifier = modifier.height(if (big) 120.dp else 86.dp), shape = RoundedCornerShape(22.dp), focusScale = 1.03f,
+        background = Brush.verticalGradient(listOf(Color(0x55606894), Color(0x33303A70)))) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 22.dp), verticalArrangement = Arrangement.Center) {
+            Text(t.label, color = C.text, fontSize = if (big) 28.sp else 19.sp, maxLines = 1,
+                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 2f), 4f)))
+            Spacer(Modifier.height(4.dp))
+            Text(t.value, color = t.valueColor ?: C.text, fontSize = if (big) 28.sp else 19.sp, maxLines = 1)
         }
     }
 }
@@ -44,38 +52,81 @@ fun SettingsScreen(state: AppState) {
     var parental by remember { mutableStateOf(state.store.parental) }
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     var newPin by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(0) }
+    val p = state.activePortal
+    val kind = when (p?.kind) { PortalKind.MAC -> "MAC Portal"; PortalKind.XTREAM -> "Xtream Codes"; PortalKind.M3U -> "M3U"; null -> "—" }
+    val exp = state.account?.expires.orEmpty()
+    val tabs = listOf(state.s("account"), state.s("videoPlayer"), state.s("langSubs"), state.s("parental"), state.s("aboutApp"))
+    val tiles: List<Tile> = when (tab) {
+        0 -> listOf(
+            Tile(state.s("deviceMac"), p?.mac?.ifBlank { null } ?: state.store.deviceMac, wide = true),
+            Tile(state.s("portals"), state.portals.size.toString() + " ›") { state.go(Screen.PORTALS) },
+            Tile(state.s("activePortal"), if (p == null) "—" else kind + " • " + p.name + (if (exp.isNotBlank()) " • " + exp else ""), wide = true) { state.go(Screen.PORTALS) },
+            Tile(state.s("refreshList"), "↻") { state.reload(); state.toast = state.s("refresh") },
+        )
+        1 -> listOf(
+            Tile(state.s("decoder"), state.s("decoderV"), wide = true),
+            Tile(state.s("format"), state.s("formatV")),
+            Tile(state.s("clearCache"), "★ " + state.favs.size) {
+                state.favs = emptySet(); state.store.favorites = emptySet(); state.toast = state.s("clearCache")
+            },
+        )
+        2 -> listOf(
+            Tile(state.s("language"), I18n.langName(state.lang) + " ›", wide = true) { state.go(Screen.LANG) },
+            Tile(state.s("subs"), state.s("audioSubs") + " · Player"),
+        )
+        3 -> listOf(
+            Tile(state.s("parental"), if (parental) state.s("on") else state.s("off"), wide = true, valueColor = if (parental) C.green else C.dim) {
+                state.requirePin { parental = !parental; state.store.parental = parental; state.unlocked.clear() }
+            },
+            Tile(state.s("changePin"), "••••") { state.requirePin { newPin = true } },
+        )
+        else -> listOf(
+            Tile("Cor IPTV Premium", state.s("version") + " 1.5.0", wide = true),
+            Tile(state.s("about"), "ⓘ") { info = state.s("about") to state.s("aboutTxt") },
+            Tile(state.s("privacy"), "ⓘ", wide = true) { info = state.s("privacy") to state.s("privacyTxt") },
+            Tile(state.s("exit"), "⏻", valueColor = Color(0xFFFF8A96)) { state.exitAsk = true },
+        )
+    }
     Column(Modifier.fillMaxSize()) {
         Header(state, title = state.s("settings"), showBack = true)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SettingRow(state.s("language"), I18n.langName(state.lang) + " ›", { state.go(Screen.LANG) })
-            SettingRow(state.s("portals"), state.portals.size.toString() + " ›", { state.go(Screen.PORTALS) })
-            SettingRow(state.s("parental"), if (parental) state.s("on") else state.s("off"), {
-                state.requirePin {
-                    parental = !parental
-                    state.store.parental = parental
-                    state.unlocked.clear()
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth > 700.dp
+            if (wide) {
+                Row(Modifier.fillMaxSize().padding(start = 40.dp, end = 40.dp, top = 40.dp, bottom = 40.dp)) {
+                    Column(Modifier.width(440.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        tabs.forEachIndexed { i, t -> GlossPill(t, { tab = i }, Modifier.fillMaxWidth(), big = true, gold = i == tab) }
+                    }
+                    Spacer(Modifier.width(44.dp))
+                    Column(Modifier.weight(1f).fillMaxHeight().glassPanel(30.dp).padding(28.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                        var i = 0
+                        while (i < tiles.size) {
+                            val a = tiles[i]
+                            val b = tiles.getOrNull(i + 1)
+                            Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                                SettingTile(a, Modifier.weight(if (a.wide) 1.5f else 1f), true)
+                                if (b != null) SettingTile(b, Modifier.weight(if (b.wide) 1.5f else 1f), true) else Spacer(Modifier.weight(1f))
+                            }
+                            i += 2
+                        }
+                    }
                 }
-            }, if (parental) C.green else C.dim)
-            SettingRow(state.s("changePin"), "••••", { state.requirePin { newPin = true } })
-            SettingRow(state.s("refresh"), "↻", { state.reload(); state.toast = state.s("refresh") })
-            SettingRow(state.s("clearCache"), "★ 0", {
-                state.favs = emptySet()
-                state.store.favorites = emptySet()
-                state.toast = state.s("clearCache")
-            })
-            SettingRow("MAC", state.activePortal?.mac?.ifBlank { null } ?: state.store.deviceMac, {}, C.dim)
-            SettingRow(state.s("version"), "1.4.1", {}, C.dim)
-            SettingRow(state.s("about"), "ⓘ", { info = state.s("about") to state.s("aboutTxt") })
-            SettingRow(state.s("privacy"), "ⓘ", { info = state.s("privacy") to state.s("privacyTxt") })
-            SettingRow(state.s("exit"), "⏻", { state.exitAsk = true }, Color(0xFFFF8A96))
-            Spacer(Modifier.height(20.dp))
+            } else {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        tabs.forEachIndexed { i, t -> GlossPill(t, { tab = i }, Modifier.width(190.dp), gold = i == tab) }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    tiles.forEach { SettingTile(it, Modifier.fillMaxWidth(), false) }
+                }
+            }
         }
     }
     info?.let { (t, txt) ->
         Dialog(onDismissRequest = { info = null }) {
-            Column(Modifier.background(Color(0xFF1E0F55), RoundedCornerShape(22.dp)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Title(t, 20)
-                Text(txt, color = C.text, fontSize = 15.sp)
+            Column(Modifier.glassPanel(22.dp).background(Color(0xE60E1640)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Title(t, 22)
+                Text(txt, color = C.text, fontSize = 16.sp)
                 Pill(state.s("ok"), onClick = { info = null }, primary = true)
             }
         }
@@ -105,7 +156,7 @@ fun Keypad(onKey: (String) -> Unit) {
 private fun PinBox(title: String, sub: String, subColor: Color, pin: String, onKey: (String) -> Unit, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.background(Color(0xFF1E0F55), RoundedCornerShape(24.dp)).padding(22.dp),
+            Modifier.glassPanel(24.dp).background(Color(0xE60E1640)).padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -171,7 +222,7 @@ fun NewPinDialog(state: AppState, onDone: () -> Unit) {
 fun ExitDialog(state: AppState, onExit: () -> Unit) {
     Dialog(onDismissRequest = { state.exitAsk = false }) {
         Column(
-            Modifier.background(Color(0xFF1E0F55), RoundedCornerShape(24.dp)).padding(24.dp),
+            Modifier.glassPanel(24.dp).background(Color(0xE60E1640)).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

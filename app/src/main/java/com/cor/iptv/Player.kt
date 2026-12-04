@@ -59,6 +59,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.heightIn
 
 private fun fmtTime(ms: Long): String {
     if (ms <= 0) return "00:00"
@@ -87,6 +91,8 @@ fun PlayerScreen(state: AppState) {
     val ctrl = remember { StreamController(ctx) }
     DisposableEffect(Unit) { onDispose { ctrl.release() } }
     var overlay by remember { mutableStateOf(true) }
+    var showEpg by remember { mutableStateOf(false) }
+    var tracks by remember { mutableStateOf(false) }
     var overlayTick by remember { mutableIntStateOf(0) }
     var epg by remember(mediaKey) { mutableStateOf<List<EpgEntry>>(emptyList()) }
     var pos by remember { mutableLongStateOf(0L) }
@@ -261,59 +267,153 @@ fun PlayerScreen(state: AppState) {
         }
 
         if (overlay) {
-            Row(
-                Modifier.fillMaxWidth().align(Alignment.TopCenter)
-                    .background(Brush.verticalGradient(listOf(Color(0xCC05031A), Color.Transparent)))
-                    .padding(start = if (drawerOn) drawerW + 16.dp else 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Pill("‹", onClick = { state.back() })
-                Spacer(Modifier.width(14.dp))
-                if (item != null && item.number > 0 && isLive) {
-                    Text(item.number.toString(), color = C.gold, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            val left = if (drawerOn) drawerW + 16.dp else 0.dp
+            var clock by remember { mutableStateOf("") }
+            LaunchedEffect(Unit) { while (true) { clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date()); delay(10_000) } }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val big = maxWidth > 900.dp
+                // top: brand + clock
+                Row(
+                    Modifier.fillMaxWidth().align(Alignment.TopCenter)
+                        .background(Brush.verticalGradient(listOf(Color(0xB3000000), Color.Transparent)))
+                        .padding(start = left + 20.dp, end = 24.dp, top = 14.dp, bottom = 24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Pill("‹", onClick = { state.back() })
                     Spacer(Modifier.width(12.dp))
+                    BrandLogo(if (big) 52.dp else 38.dp)
+                    Spacer(Modifier.width(12.dp))
+                    GoldTitle("Cor IPTV Premium", if (big) 30 else 18)
+                    Spacer(Modifier.weight(1f))
+                    if (item != null) Pill(if (state.isFav(item)) "★" else "☆", onClick = { state.toggleFav(item) }, color = C.gold)
+                    Spacer(Modifier.width(14.dp))
+                    Text(clock, color = C.text, fontSize = if (big) 38.sp else 22.sp)
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (isLive && epg.isNotEmpty()) Dim(epg.first().start + " – " + epg.first().title, 14)
+                if (drawerOn) {
+                    ChannelDrawer(state, drawerW, onPick = { i -> state.playIndex = i; overlayTick++ }, onTouch = { overlayTick++ })
                 }
-                if (item != null) Pill(if (state.isFav(item)) "★" else "☆", onClick = { state.toggleFav(item) }, color = C.gold)
-            }
-            if (drawerOn) {
-                ChannelDrawer(state, drawerW, onPick = { i -> state.playIndex = i; overlayTick++ }, onTouch = { overlayTick++ })
-            }
-            Column(
-                Modifier.fillMaxWidth().align(Alignment.BottomCenter)
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE605031A))))
-                    .padding(start = if (drawerOn) drawerW + 16.dp else 24.dp, end = 24.dp, top = 18.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (!isLive && dur > 0) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmtTime(pos), color = C.text, fontSize = 13.sp)
-                        Spacer(Modifier.width(10.dp))
-                        Box(Modifier.weight(1f).height(5.dp).background(Color(0x33FFFFFF), RoundedCornerShape(5.dp))) {
-                            Box(Modifier.fillMaxWidth((pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f)).height(5.dp).background(C.gold, RoundedCornerShape(5.dp)))
+                // EPG list above the bar
+                if (showEpg && epg.isNotEmpty()) {
+                    Column(
+                        Modifier.align(Alignment.BottomEnd).padding(end = 30.dp, bottom = if (big) 300.dp else 200.dp).width(if (big) 520.dp else 320.dp)
+                            .glassPanel(22.dp).background(Color(0xB30E1640)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        epg.take(6).forEachIndexed { i, e -> EpgLine(e.start + " - " + e.title, i == 0) }
+                    }
+                }
+                // bottom glass bar
+                val shape = RoundedCornerShape(if (big) 34.dp else 22.dp)
+                Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .padding(start = left + (if (big) 40.dp else 12.dp), end = if (big) 40.dp else 12.dp, bottom = if (big) 30.dp else 10.dp)
+                        .clip(shape)
+                        .background(Brush.horizontalGradient(listOf(Color(0xE62A3270), Color(0xE6302066), Color(0xD9183A52))), shape)
+                        .border(2.dp, Brush.horizontalGradient(listOf(Color(0xCCF2C887), Color(0xFFFFE7B8), Color(0x99F2C887))), shape)
+                        .padding(if (big) 22.dp else 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(if (big) 140.dp else 74.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C2452)).border(2.dp, C.rim, RoundedCornerShape(18.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val logo = item?.logo ?: series?.logo
+                        if (!logo.isNullOrBlank()) AsyncImage(model = logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(10.dp))
+                        else Image(androidx.compose.ui.res.painterResource(R.drawable.logo), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
+                    Spacer(Modifier.width(if (big) 26.dp else 12.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (big) 10.dp else 5.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (item != null && item.number > 0 && isLive) {
+                                Text(item.number.toString() + "  ", color = C.gold, fontSize = if (big) 36.sp else 20.sp)
+                            }
+                            GoldTitle(title, if (big) 40 else 20, serif = false)
                         }
-                        Spacer(Modifier.width(10.dp))
-                        Text(fmtTime(dur), color = C.text, fontSize = 13.sp)
-                    }
-                }
-                if (isLive && epg.size > 1) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        epg.drop(1).take(3).forEach { e -> Dim(e.start + "  " + e.title, 13) }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Pill("⏮", onClick = { step(-1) })
-                    Pill(if (ctrl.playing) "⏸" else "▶", onClick = { togglePlay() }, primary = true)
-                    Pill("⏭", onClick = { step(1) })
-                    if (!isLive) {
-                        Pill("−10s", onClick = { exo.seekTo((exo.currentPosition - 10_000).coerceAtLeast(0)); overlayTick++ })
-                        Pill("+10s", onClick = { exo.seekTo(exo.currentPosition + 10_000); overlayTick++ })
+                        val sub = when {
+                            isLive && epg.isNotEmpty() -> epg.first().start + " - " + epg.first().title + " • LIVE"
+                            isLive -> "LIVE"
+                            dur > 0 -> fmtTime(pos) + " / " + fmtTime(dur)
+                            else -> ""
+                        }
+                        if (sub.isNotBlank()) Text(sub, color = C.text, fontSize = if (big) 30.sp else 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val frac = if (!isLive && dur > 0) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else if (isLive) 0.7f else 0f
+                        Box(Modifier.fillMaxWidth().height(if (big) 16.dp else 8.dp).clip(RoundedCornerShape(50)).background(Color(0x55101840)).border(1.dp, Color(0x66F2C887), RoundedCornerShape(50))) {
+                            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFF3A7BE0), Color(0xFF5A9BFF), Color(0xFFF2C887), Color(0xFFE2B067))), RoundedCornerShape(50)))
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top = if (big) 8.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(if (big) 18.dp else 6.dp)) {
+                            val mod = Modifier.weight(1f)
+                            if (isLive || isEpisode) GlossPill(if (isLive) "CH -" else "⏮", { step(-1) }, mod, big = big)
+                            if (!isLive) GlossPill("−10s", { exo.seekTo((exo.currentPosition - 10_000).coerceAtLeast(0)); overlayTick++ }, mod, big = big)
+                            GlossPill(if (ctrl.playing) "⏸ Pause" else "▶ Play", { togglePlay() }, Modifier.weight(1.1f), big = big)
+                            if (!isLive) GlossPill("+10s", { exo.seekTo(exo.currentPosition + 10_000); overlayTick++ }, mod, big = big)
+                            if (isLive || isEpisode) GlossPill(if (isLive) "CH +" else "⏭", { step(1) }, mod, big = big)
+                            GlossPill(if (big) state.s("audioSubs") else "A/T", { tracks = true; overlayTick++ }, Modifier.weight(if (big) 1.6f else 1f), big = big)
+                            if (isLive) GlossPill("EPG", { showEpg = !showEpg; overlayTick++ }, mod, big = big)
+                            GlossPill(if (big) "⛶ " + state.s("fullScreen") else "⛶", { ctrl.zoom = !ctrl.zoom; overlayTick++ }, Modifier.weight(if (big) 1.5f else 1f), big = big, gold = ctrl.zoom)
+                        }
                     }
                 }
             }
+        }
+        if (tracks) TracksDialog(state, ctrl) { tracks = false }
+    }
+}
+
+@Composable
+private fun TracksDialog(state: AppState, ctrl: StreamController, onDismiss: () -> Unit) {
+    val exo = ctrl.exo
+    val groups = exo.currentTracks.groups
+    val audio = groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
+    val text = groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT }
+    fun label(f: androidx.media3.common.Format, n: Int): String =
+        listOfNotNull(f.label, f.language?.let { java.util.Locale(it).displayLanguage.ifBlank { it } }).firstOrNull() ?: ("#" + n)
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.glassPanel(24.dp).background(Color(0xE60E1640)).padding(20.dp).heightIn(max = 520.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Title(state.s("audioSubs"), 22)
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Text(state.s("audio"), color = C.gold, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                var n = 0
+                if (audio.sumOf { it.length } <= 1) item { Dim(state.s("noTracks"), 15) }
+                else audio.forEach { g ->
+                    for (i in 0 until g.length) {
+                        n++
+                        val nn = n
+                        item {
+                            Pill((if (g.isTrackSelected(i)) "● " else "○ ") + label(g.getTrackFormat(i), nn), onClick = {
+                                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                                    .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i)).build()
+                                onDismiss()
+                            }, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+                item { Text(state.s("subs"), color = C.gold, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                item {
+                    Pill(state.s("subsOff"), onClick = {
+                        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build()
+                        onDismiss()
+                    }, modifier = Modifier.fillMaxWidth())
+                }
+                var m = 0
+                text.forEach { g ->
+                    for (i in 0 until g.length) {
+                        m++
+                        val mm = m
+                        item {
+                            Pill((if (g.isTrackSelected(i)) "● " else "○ ") + label(g.getTrackFormat(i), mm), onClick = {
+                                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false)
+                                    .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i)).build()
+                                onDismiss()
+                            }, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+            Pill(state.s("ok"), onClick = onDismiss, primary = true)
         }
     }
 }
@@ -335,7 +435,8 @@ private fun ChannelDrawer(state: AppState, w: androidx.compose.ui.unit.Dp, onPic
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.width(w).fillMaxHeight()
-                .background(Color(0xFF130A38), RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF1E2660), Color(0xFF141A44), Color(0xFF12283A))), RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
+                .border(1.5.dp, C.rim, RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
                 .padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 10.dp),
         ) {
             Text(state.s("live") + " · " + list.size, color = C.gold, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
@@ -346,7 +447,7 @@ private fun ChannelDrawer(state: AppState, w: androidx.compose.ui.unit.Dp, onPic
                         onClick = { onPick(i) },
                         modifier = (if (on) Modifier.focusRequester(fr) else Modifier).fillMaxWidth().height(54.dp),
                         shape = RoundedCornerShape(14.dp),
-                        background = if (on) Brush.horizontalGradient(listOf(Color(0xFF5B3DF0), Color(0xFF7A5CFF))) else Brush.horizontalGradient(listOf(Color(0xFF221553), Color(0xFF1C1148))),
+                        background = if (on) Brush.horizontalGradient(listOf(Color(0xFFB07A3A), Color(0xFF5A4A80))) else Brush.horizontalGradient(listOf(Color(0xFF283068), Color(0xFF1C2252))),
                         selected = on,
                         focusScale = 1.03f,
                     ) {
@@ -356,7 +457,7 @@ private fun ChannelDrawer(state: AppState, w: androidx.compose.ui.unit.Dp, onPic
                                 if (ch.logo.isNotBlank()) AsyncImage(model = ch.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
                             }
                             Spacer(Modifier.width(8.dp))
-                            Text(ch.name, color = Color.White, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(ch.name, color = C.text, fontSize = 16.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
