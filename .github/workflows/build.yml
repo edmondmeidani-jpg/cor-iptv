@@ -19,7 +19,10 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - name: Android SDK (preinstalled on the runner)
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -59,10 +62,13 @@ jobs:
           git config user.name "build-bot"
           git config user.email "build-bot@users.noreply.github.com"
           grep -E "^e: |error:|FAILURE|What went wrong|Could not|Unresolved|> " build.log | head -300 > errors.txt || true
+          touch build.log errors.txt
           cp build.log /tmp/build.log
+          cp errors.txt /tmp/errors.txt
           git checkout --orphan build-log
           git rm -rf . > /dev/null
           cp /tmp/build.log build.log
+          cp /tmp/errors.txt errors.txt
           git add build.log errors.txt
           git commit -m "build log ${{ github.run_number }}"
           git push -f origin build-log
