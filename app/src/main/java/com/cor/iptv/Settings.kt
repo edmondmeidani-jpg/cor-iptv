@@ -64,7 +64,7 @@ fun SettingsScreen(state: AppState) {
                 state.toast = state.s("clearCache")
             })
             SettingRow("MAC", state.activePortal?.mac?.ifBlank { null } ?: state.store.deviceMac, {}, C.dim)
-            SettingRow(state.s("version"), "1.0.0 (100)", {}, C.dim)
+            SettingRow(state.s("version"), "1.1.0", {}, C.dim)
             SettingRow(state.s("about"), "ⓘ", { info = state.s("about") to state.s("aboutTxt") })
             SettingRow(state.s("privacy"), "ⓘ", { info = state.s("privacy") to state.s("privacyTxt") })
             SettingRow(state.s("exit"), "⏻", { state.exitAsk = true }, Color(0xFFFF8A96))

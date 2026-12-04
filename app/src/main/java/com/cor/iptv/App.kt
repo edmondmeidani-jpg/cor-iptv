@@ -39,6 +39,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -94,21 +99,27 @@ fun Header(state: AppState, title: String? = null, showBack: Boolean = false) {
             delay(10_000)
         }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         if (showBack) {
             Pill("‹", onClick = { state.back() })
             Spacer(Modifier.width(12.dp))
         }
-        Image(painterResource(R.drawable.logo), null, Modifier.size(40.dp))
+        Image(painterResource(R.drawable.logo), null, Modifier.size(46.dp))
         Spacer(Modifier.width(10.dp))
-        if (title == null) {
-            Text("cor", color = Color(0xFFF0C48C), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            Text(" iptv", color = C.text, fontSize = 24.sp)
-        } else Title(title)
+        Text("cor", color = Color(0xFFF0C48C), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+        Text(" iptv", color = C.text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
+        if (title != null) {
+            Spacer(Modifier.width(18.dp))
+            Text(title, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
         Spacer(Modifier.weight(1f))
-        Pill("🔍 " + state.s("search"), onClick = { state.go(Screen.SEARCH) })
-        Spacer(Modifier.width(14.dp))
-        Text(clock, color = C.text, fontSize = 26.sp)
+        FocusCard(onClick = { state.go(Screen.SEARCH) }, shape = RoundedCornerShape(50), background = Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))) {
+            Text("⌕  " + state.s("search"), color = C.text, fontSize = 20.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+        }
+        Spacer(Modifier.width(18.dp))
+        Text("📶", fontSize = 16.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(clock, color = C.text, fontSize = 30.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -177,6 +188,8 @@ fun LanguageScreen(state: AppState, first: Boolean) {
 
 /* ---------------------------------------------------------------- Home */
 
+private data class TileDef(val title: String, val sub: String, val icon: String, val colors: List<Color>, val rim: Color, val go: () -> Unit)
+
 @Composable
 fun HomeScreen(state: AppState) {
     val fr = remember { FocusRequester() }
@@ -190,77 +203,151 @@ fun HomeScreen(state: AppState) {
                 state.accountError = true
             }
         }
+        for (sec in Section.values()) runCatching { loadItems(state, sec, ALL) }
     }
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+    fun count(sec: Section, word: String): String = state.items[sec.name + "|" + ALL]?.size?.let { "%,d".format(it).replace(',', ' ') + " " + word } ?: ""
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 700.dp
+        Streaks(Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize()) {
             Header(state)
             val portal = state.activePortal
             if (portal == null) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Image(painterResource(R.drawable.logo), null, Modifier.size(120.dp))
                         Title(state.s("noP"), 22)
                         Pill("+ " + state.s("addP"), onClick = { state.go(Screen.PORTALS) }, primary = true, modifier = Modifier.focusRequester(fr))
                     }
                 }
                 return@Column
             }
-            // Expiry / account strip
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            val tiles = listOf(
+                TileDef(state.s("live"), count(Section.LIVE, state.s("live").lowercase().let { "" }).trim(), "▶", listOf(Color(0xFF6FC3FF), Color(0xFF3B6CF0), Color(0xFF2836C8)), Color(0xFF8FD0FF)) { state.go(Screen.LIVE) },
+                TileDef(state.s("movies"), count(Section.MOVIES, ""), "🎬", listOf(Color(0xFFFFB38A), Color(0xFFF2736A), Color(0xFFD9456A)), Color(0xFFFFC9A8)) { state.go(Screen.MOVIES) },
+                TileDef(state.s("series"), count(Section.SERIES, ""), "❐", listOf(Color(0xFFC9A0FF), Color(0xFF9D5CF2), Color(0xFF6A2BD8)), Color(0xFFD9C0FF)) { state.go(Screen.SERIES) },
+                TileDef(state.s("fav"), state.favs.size.toString(), "★", listOf(Color(0xFF8AF0D0), Color(0xFF2FC4A0), Color(0xFF138A7A)), Color(0xFFA8F5DE)) { state.go(Screen.FAVORITES) },
+                TileDef(state.s("settings"), "", "⚙", listOf(Color(0xFFFF9AD8), Color(0xFFE052B4), Color(0xFFA8308F)), Color(0xFFFFC0E8)) { state.go(Screen.SETTINGS) },
+            )
+            Spacer(Modifier.height(if (wide) 40.dp else 8.dp))
+            if (wide) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 36.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                    tiles.forEachIndexed { i, t ->
+                        val rot = listOf(12f, 5f, 0f, -5f, -12f)[i]
+                        Column(Modifier.weight(1f)) {
+                            GlassTile(t, rot, if (i == 0) Modifier.focusRequester(fr) else Modifier, tall = true)
+                            Box(
+                                Modifier.fillMaxWidth().height(70.dp).padding(top = 6.dp)
+                                    .graphicsLayer { rotationY = rot; cameraDistance = 30f * density }
+                                    .background(Brush.verticalGradient(listOf(t.colors[1].copy(alpha = 0.28f), Color.Transparent)), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    items(tiles.size) { i -> GlassTile(tiles[i], 0f, if (i == 0) Modifier.focusRequester(fr) else Modifier, tall = false) }
+                }
+            }
+            // Account / expiry
+            Row(Modifier.fillMaxWidth().padding(horizontal = 36.dp), verticalAlignment = Alignment.CenterVertically) {
                 val acc = state.account
                 val expText = when {
-                    state.accountError -> "⚠ " + state.s("errExp")
-                    acc == null -> state.s("loading") + "…"
+                    state.accountError -> "⚠"
+                    acc == null -> "…"
                     acc.expires.isBlank() -> "—"
                     else -> acc.expires
                 }
-                Dim(portal.name + " · " + state.s("exp") + ": ", 15)
-                Text(expText, color = if (state.accountError) C.red else C.green, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                Dim("MAC " + (portal.mac.ifBlank { state.store.deviceMac }), 13)
-            }
-            Spacer(Modifier.height(16.dp))
-            val tiles = listOf(
-                Triple(state.s("live"), "▶", listOf(Color(0xFF5AB8FF), Color(0xFF2F49D8))) to { state.go(Screen.LIVE) },
-                Triple(state.s("movies"), "🎬", listOf(Color(0xFFFFA071), Color(0xFFE0456A))) to { state.go(Screen.MOVIES) },
-                Triple(state.s("series"), "📺", listOf(Color(0xFFB98CFF), Color(0xFF7A3DF0))) to { state.go(Screen.SERIES) },
-                Triple(state.s("fav"), "★", listOf(Color(0xFF5CE3C0), Color(0xFF13997F))) to { state.go(Screen.FAVORITES) },
-                Triple(state.s("settings"), "⚙", listOf(Color(0xFFFF8AD0), Color(0xFFB0308F))) to { state.go(Screen.SETTINGS) },
-            )
-            val cols = if (wide) 5 else 2
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(cols),
-                modifier = Modifier.weight(1f).padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                items(tiles.size) { i ->
-                    val (t, action) = tiles[i]
-                    FocusCard(
-                        onClick = action,
-                        modifier = (if (i == 0) Modifier.focusRequester(fr) else Modifier).height(if (wide) 220.dp else 130.dp),
-                        shape = RoundedCornerShape(22.dp),
-                        background = Brush.linearGradient(t.third),
-                        focusScale = 1.07f,
-                    ) {
-                        Box(Modifier.fillMaxSize().padding(16.dp)) {
-                            Text(t.second, fontSize = 30.sp, modifier = Modifier.align(Alignment.TopEnd))
-                            Text(t.first, color = Color.White, fontSize = if (wide) 30.sp else 22.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.BottomStart))
-                        }
+                Column(
+                    Modifier.background(Color(0xE6160C3C), RoundedCornerShape(18.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    Dim("MAC " + portal.mac.ifBlank { state.store.deviceMac }, 12)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Dim(state.s("exp") + " · " + portal.name + "  ", 13)
+                        Text(expText, color = if (state.accountError) C.red else C.green, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(16.dp),
+                Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Pill("☰ " + state.s("portals"), onClick = { state.go(Screen.PORTALS) })
-                Pill("↻ " + state.s("refresh"), onClick = { state.reload(); state.toast = state.s("refresh") })
-                Pill("🌐 " + I18n.langName(state.lang), onClick = { state.go(Screen.LANG) })
-                Pill("⏻ " + state.s("exit"), onClick = { state.exitAsk = true }, color = Color(0xFFFF8A96))
+                RingPill("●", Color(0xFF5A7BFF), state.s("portals")) { state.go(Screen.PORTALS) }
+                RingPill("↻", Color(0xFFFFB057), state.s("refresh")) { state.reload(); state.toast = state.s("refresh") }
+                RingPill("🌐", Color(0xFF4FE0C5), state.s("language") + " : " + I18n.langName(state.lang)) { state.go(Screen.LANG) }
+                if (wide) RingPill("⚙", Color(0xFFDE58C2), state.s("settings")) { state.go(Screen.SETTINGS) }
+                RingPill("●", Color(0xFFFF4D5E), state.s("exit")) { state.exitAsk = true }
             }
+        }
+    }
+}
+
+@Composable
+private fun RingPill(icon: String, ring: Color, label: String, onClick: () -> Unit) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    Row(
+        Modifier
+            .scale(if (focused) 1.08f else 1f)
+            .background(if (focused) ring.copy(alpha = 0.3f) else Color(0x40140A3C), RoundedCornerShape(50))
+            .border(if (focused) 2.5.dp else 1.5.dp, if (focused) Color.White else ring, RoundedCornerShape(50))
+            .clickable(interactionSource = src, indication = null, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(icon, color = ring, fontSize = 13.sp)
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun GlassTile(t: TileDef, rot: Float, modifier: Modifier, tall: Boolean) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.08f else 1f, label = "tile")
+    val tileShape = RoundedCornerShape(26.dp)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(if (tall) 250.dp else 150.dp)
+            .graphicsLayer {
+                rotationY = if (focused) 0f else rot
+                cameraDistance = 30f * density
+                scaleX = sc
+                scaleY = sc
+                shadowElevation = if (focused) 40f else 16f
+                shape = RoundedCornerShape(26.dp)
+                clip = true
+                ambientShadowColor = t.colors[1]
+                spotShadowColor = t.colors[1]
+            }
+            .background(Brush.verticalGradient(t.colors), tileShape)
+            .border(if (focused) 3.dp else 1.5.dp, if (focused) Color.White else t.rim.copy(alpha = 0.8f), tileShape)
+            .clickable(interactionSource = src, indication = null, onClick = t.go),
+    ) {
+        // glass highlight
+        Box(Modifier.fillMaxWidth().height(if (tall) 110.dp else 60.dp).background(Brush.verticalGradient(listOf(Color(0x66FFFFFF), Color(0x00FFFFFF))), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)))
+        Box(
+            Modifier.align(Alignment.TopEnd).padding(14.dp).size(if (tall) 64.dp else 46.dp)
+                .background(Color(0x40FFFFFF), RoundedCornerShape(16.dp))
+                .border(1.5.dp, Color(0x80FFFFFF), RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Text(t.icon, color = Color.White, fontSize = if (tall) 28.sp else 20.sp, fontWeight = FontWeight.Bold) }
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Text(t.title, color = Color.White, fontSize = if (tall) 34.sp else 22.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x66000000), androidx.compose.ui.geometry.Offset(0f, 4f), 10f)))
+            if (t.sub.isNotBlank()) Text(t.sub, color = Color(0xE6FFFFFF), fontSize = if (tall) 17.sp else 13.sp, fontWeight = FontWeight.Medium)
         }
     }
 }

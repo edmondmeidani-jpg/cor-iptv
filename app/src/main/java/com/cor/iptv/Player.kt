@@ -1,7 +1,6 @@
 package com.cor.iptv
 
 import android.view.KeyEvent as AKeyEvent
-import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -36,34 +35,16 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.okhttp.OkHttpDataSource
-import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
-import androidx.media3.extractor.DefaultExtractorsFactory
-import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import kotlinx.coroutines.delay
-
-data class StreamTry(val url: String, val mime: String?, val headers: Map<String, String>, val okhttp: Boolean)
 
 private fun fmtTime(ms: Long): String {
     if (ms <= 0) return "00:00"
@@ -74,7 +55,6 @@ private fun fmtTime(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
 }
 
-@OptIn(UnstableApi::class)
 @Composable
 fun PlayerScreen(state: AppState) {
     val ctx = LocalContext.current
@@ -90,121 +70,24 @@ fun PlayerScreen(state: AppState) {
     }
     val mediaKey = item?.key ?: ("EP:" + (episode?.id ?: ""))
 
-    var buffering by remember { mutableStateOf(true) }
-    var playing by remember { mutableStateOf(true) }
+    val ctrl = remember { StreamController(ctx) }
+    DisposableEffect(Unit) { onDispose { ctrl.release() } }
     var overlay by remember { mutableStateOf(true) }
     var overlayTick by remember { mutableIntStateOf(0) }
-    var attempt by remember(mediaKey) { mutableIntStateOf(0) }
-    var failed by remember(mediaKey) { mutableStateOf(false) }
-    var candidates by remember(mediaKey) { mutableStateOf<List<StreamTry>>(emptyList()) }
-    var lastError by remember(mediaKey) { mutableStateOf("") }
     var epg by remember(mediaKey) { mutableStateOf<List<EpgEntry>>(emptyList()) }
     var pos by remember { mutableLongStateOf(0L) }
     var dur by remember { mutableLongStateOf(0L) }
     val focus = remember { FocusRequester() }
+    val exo = ctrl.exo
 
-    val exo = remember {
-        val load = DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 1_500, 3_000).build()
-        ExoPlayer.Builder(ctx).setLoadControl(load).build()
-    }
-    val extractors = remember {
-        DefaultExtractorsFactory().setTsExtractorFlags(
-            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
-        )
-    }
-
-    DisposableEffect(exo) {
-        val l = object : Player.Listener {
-            override fun onPlaybackStateChanged(st: Int) {
-                buffering = st == Player.STATE_BUFFERING || st == Player.STATE_IDLE
-                if (st == Player.STATE_READY) failed = false
-            }
-
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                playing = isPlaying
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                val cause = error.cause?.message?.take(120) ?: ""
-                lastError = error.errorCodeName + if (cause.isNotBlank()) " · $cause" else ""
-                attempt += 1
-            }
-        }
-        exo.addListener(l)
-        onDispose {
-            exo.removeListener(l)
-            exo.release()
-        }
-    }
-
-    // Resolve stream URLs for the current channel / movie / episode.
     LaunchedEffect(mediaKey) {
-        buffering = true
-        val p = state.provider() ?: return@LaunchedEffect
-        val urls = try {
-            when {
-                episode != null && series != null -> p.episodeUrls(series, episode)
-                item != null -> p.streamUrls(item)
-                else -> emptyList()
-            }
-        } catch (e: Exception) {
-            emptyList()
-        }
-        val h = p.playHeaders()
-        val isMac = state.activePortal?.kind == PortalKind.MAC
-        val list = ArrayList<StreamTry>()
-        // 1) plain Android HTTP stack (no gzip), like most IPTV players
-        urls.forEach { list += StreamTry(it, null, h, okhttp = false) }
-        // 2) other player identities that IPTV servers usually accept
-        if (!isMac && urls.isNotEmpty()) {
-            Net.ALT_PLAYER_UAS.forEach { ua -> list += StreamTry(urls.first(), null, mapOf("User-Agent" to ua), okhttp = false) }
-        }
-        // 3) HLS forced for addresses without a file extension
-        urls.filter { it.contains(".m3u8") || !Regex("\\.[a-zA-Z0-9]{2,4}(\\?|$)").containsMatchIn(it.substringAfterLast('/')) }
-            .forEach { list += StreamTry(it, MimeTypes.APPLICATION_M3U8, h, okhttp = false) }
-        // 4) OkHttp stack as a last resort
-        urls.forEach { list += StreamTry(it, null, h, okhttp = true) }
-        candidates = list.distinct()
-        attempt = 0
-        if (urls.isEmpty()) failed = true
+        ctrl.load(state, item, series, episode)
     }
-
-    // Play the current candidate, moving on to the next one (and retrying) after errors.
-    LaunchedEffect(candidates, attempt) {
-        if (candidates.isEmpty()) return@LaunchedEffect
-        if (attempt >= candidates.size) {
-            failed = true
-            return@LaunchedEffect
-        }
-        val c = candidates[attempt]
-        val url = c.url
-        val mime = c.mime
-        val ua = c.headers["User-Agent"] ?: Net.PLAYER_UA
-        val extra = c.headers - "User-Agent"
-        val ds: DataSource.Factory = if (c.okhttp) {
-            OkHttpDataSource.Factory(Net.client).setUserAgent(ua).setDefaultRequestProperties(extra)
-        } else {
-            DefaultHttpDataSource.Factory()
-                .setUserAgent(ua)
-                .setDefaultRequestProperties(extra)
-                .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(15_000)
-                .setReadTimeoutMs(30_000)
-        }
-        val b = MediaItem.Builder().setUri(url)
-        if (mime != null) b.setMimeType(mime)
-        val source = DefaultMediaSourceFactory(ds, extractors).createMediaSource(b.build())
-        exo.setMediaSource(source)
-        exo.prepare()
-        exo.playWhenReady = true
-    }
-
     LaunchedEffect(mediaKey) {
         if (item != null && isLive) {
             epg = runCatching { state.provider()?.epg(item) ?: emptyList() }.getOrDefault(emptyList())
         }
     }
-
     LaunchedEffect(overlay, overlayTick) {
         if (overlay) {
             delay(6_000)
@@ -212,15 +95,13 @@ fun PlayerScreen(state: AppState) {
             runCatching { focus.requestFocus() }
         }
     }
-
-    LaunchedEffect(overlay) {
+    LaunchedEffect(Unit) {
         while (true) {
             pos = exo.currentPosition
             dur = exo.duration.coerceAtLeast(0L)
             delay(1_000)
         }
     }
-
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     fun step(d: Int) {
@@ -270,48 +151,37 @@ fun PlayerScreen(state: AppState) {
                 overlayTick++
             },
     ) {
-        AndroidView(
-            factory = { c ->
-                PlayerView(c).apply {
-                    useController = false
-                    player = exo
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    keepScreenOn = true
-                    setFocusable(false)
-                }
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
+        StreamSurface(ctrl, Modifier.fillMaxSize())
 
-        if (failed) {
+        if (ctrl.failed) {
             Column(
-                Modifier.align(Alignment.Center).background(Color(0xCC0A061E), RoundedCornerShape(24.dp)).padding(28.dp),
+                Modifier.align(Alignment.Center).padding(20.dp).background(Color(0xCC0A061E), RoundedCornerShape(24.dp)).padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("⚠", fontSize = 40.sp, color = C.orange)
                 Title(state.s("errCh"), 20)
                 Dim(state.s("errChTxt"), 14, lines = 3)
-                if (lastError.isNotBlank()) Dim(lastError, 11, C.orange, lines = 3)
+                if (ctrl.lastError.isNotBlank()) Dim(ctrl.lastError, 11, C.orange, lines = 3)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Pill(state.s("retry"), onClick = { failed = false; attempt = 0; candidates = candidates.toList() }, primary = true)
+                    Pill(state.s("retry"), onClick = { ctrl.retry() }, primary = true)
                     if (!isEpisode && state.playList.size > 1) Pill(state.s("nextCh"), onClick = { step(1) })
                     Pill(state.s("back"), onClick = { state.back() })
                 }
             }
-        } else if (buffering) {
+        } else if (ctrl.buffering) {
             Column(
                 Modifier.align(Alignment.Center).background(Color(0x990A061E), RoundedCornerShape(24.dp)).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 CircularProgressIndicator(color = C.gold, modifier = Modifier.size(56.dp))
                 Spacer(Modifier.height(10.dp))
-                Text(if (attempt > 0) state.s("reconnecting") + " " + (attempt + 1) + "/" + candidates.size.coerceAtLeast(1) else state.s("buffering") + "…", color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                val t = if (ctrl.attempt > 0) state.s("reconnecting") + " " + (ctrl.attempt + 1) + "/" + ctrl.total else state.s("buffering") + "…"
+                Text(t, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             }
         }
 
         if (overlay) {
-            // Top bar
             Row(
                 Modifier.fillMaxWidth().align(Alignment.TopCenter)
                     .background(Brush.verticalGradient(listOf(Color(0xCC05031A), Color.Transparent)))
@@ -330,7 +200,6 @@ fun PlayerScreen(state: AppState) {
                 }
                 if (item != null) Pill(if (state.isFav(item)) "★" else "☆", onClick = { state.toggleFav(item) }, color = C.gold)
             }
-            // Bottom bar
             Column(
                 Modifier.fillMaxWidth().align(Alignment.BottomCenter)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE605031A))))
@@ -355,7 +224,7 @@ fun PlayerScreen(state: AppState) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Pill("⏮", onClick = { step(-1) })
-                    Pill(if (playing) "⏸" else "▶", onClick = { togglePlay() }, primary = true)
+                    Pill(if (ctrl.playing) "⏸" else "▶", onClick = { togglePlay() }, primary = true)
                     Pill("⏭", onClick = { step(1) })
                     if (!isLive) {
                         Pill("−10s", onClick = { exo.seekTo((exo.currentPosition - 10_000).coerceAtLeast(0)); overlayTick++ })

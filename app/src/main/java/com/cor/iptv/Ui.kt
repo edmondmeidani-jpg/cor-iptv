@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.drawscope.Stroke
 
 object C {
     val bg = Brush.radialGradient(listOf(Color(0xFF2A1170), Color(0xFF170A45), Color(0xFF0B0626)), radius = 1800f)
@@ -107,4 +109,75 @@ fun Dim(text: String, size: Int = 13, color: Color = C.dim, lines: Int = 1) {
 @Composable
 fun RowGap(gap: Dp = 10.dp, content: @Composable () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) { content() }
+}
+
+/** The glowing light streaks behind the home tiles. */
+@Composable
+fun Streaks(modifier: Modifier = Modifier) {
+    androidx.compose.foundation.Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        fun streak(y0: Float, ctrl: Float, y1: Float, a: Color, b: Color, width: Float) {
+            val p = androidx.compose.ui.graphics.Path().apply {
+                moveTo(-w * 0.05f, h * y0)
+                quadraticBezierTo(w * 0.5f, h * ctrl, w * 1.05f, h * y1)
+            }
+            drawPath(p, Brush.horizontalGradient(listOf(a, Color(0x00FFFFFF), b)), style = androidx.compose.ui.graphics.drawscope.Stroke(width = width))
+            drawPath(p, Brush.horizontalGradient(listOf(a.copy(alpha = 0.25f), Color(0x00FFFFFF), b.copy(alpha = 0.25f))), style = androidx.compose.ui.graphics.drawscope.Stroke(width = width * 7f))
+        }
+        streak(0.18f, 0.42f, 0.16f, Color(0xFFFFB060), Color(0xFF5AB8FF), 4f)
+        streak(0.26f, 0.48f, 0.24f, Color(0xAAFF7A59), Color(0xAA9D7BFF), 2.5f)
+    }
+}
+
+/** Emoji flag / icon for a category name coming from the portal. */
+fun flagFor(name: String): String {
+    val n = name.lowercase()
+    val map = listOf(
+        listOf("alban", "shqip", "| al", "al |", "al:") to "🇦🇱",
+        listOf("kosov", "| xk", "xk |") to "🇽🇰",
+        listOf("macedon", "makedon", "| mk") to "🇲🇰",
+        listOf("france", "fran", "| fr", "fr |") to "🇫🇷",
+        listOf("german", "deutsch", "| de", "de |") to "🇩🇪",
+        listOf("ital", "| it", "it |") to "🇮🇹",
+        listOf("swiss", "switz", "schweiz", "suisse", "zvic", "| ch") to "🇨🇭",
+        listOf("austria", "österr", "| at") to "🇦🇹",
+        listOf("turk", "türk", "| tr") to "🇹🇷",
+        listOf("greece", "greek", "ελλ", "| gr") to "🇬🇷",
+        listOf("spain", "españa", "spanish", "| es") to "🇪🇸",
+        listOf("portug", "| pt") to "🇵🇹",
+        listOf("nether", "dutch", "holland", "| nl") to "🇳🇱",
+        listOf("belg", "| be") to "🇧🇪",
+        listOf("croat", "hrvat", "| hr") to "🇭🇷",
+        listOf("serb", "srbi", "| rs") to "🇷🇸",
+        listOf("bosn", "| ba") to "🇧🇦",
+        listOf("montenegro", "crna gora", "| me") to "🇲🇪",
+        listOf("uk ", "| uk", "united kingdom", "brit", "england") to "🇬🇧",
+        listOf("usa", "| us", "united states", "america") to "🇺🇸",
+        listOf("canada", "| ca") to "🇨🇦",
+        listOf("arab", "| ar") to "🇸🇦",
+        listOf("sport") to "⚽",
+        listOf("kid", "child", "fëmij", "enfant", "cartoon") to "🧸",
+        listOf("movie", "film", "cinema", "vod") to "🎬",
+        listOf("music", "muzik") to "🎵",
+        listOf("news", "lajm") to "📰",
+        listOf("doc") to "🌍",
+        listOf("adult", "xxx", "18+") to "🔞",
+    )
+    for ((keys, flag) in map) if (keys.any { n.contains(it) }) return flag
+    return "📺"
+}
+
+@Composable
+fun HintBar(state: AppState, modifier: Modifier = Modifier) {
+    Row(modifier.padding(horizontal = 28.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("OK", color = C.dim, fontSize = 11.sp, modifier = Modifier.border(1.dp, C.dim, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+        Text("  " + state.s("play") + "     ", color = C.dim, fontSize = 14.sp)
+        Text("Back", color = C.dim, fontSize = 11.sp, modifier = Modifier.border(1.dp, C.dim, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+        Text("  " + state.s("back"), color = C.dim, fontSize = 14.sp)
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        listOf(Color(0xFFE5383B), Color(0xFF2FBF5A), Color(0xFFFFC94D), Color(0xFF3A8DFF)).forEach {
+            Box(Modifier.padding(start = 8.dp).size(14.dp).background(it, RoundedCornerShape(4.dp)))
+        }
+    }
 }

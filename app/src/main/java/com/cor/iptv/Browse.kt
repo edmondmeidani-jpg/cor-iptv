@@ -46,6 +46,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import androidx.compose.foundation.border
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.focus.onFocusChanged
 
 const val ALL = "*"
 const val FAV = "__fav__"
@@ -127,22 +130,19 @@ fun BrowseScreen(state: AppState, section: Section) {
                 Unit
             }
             if (wide) {
-                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                    LazyColumn(Modifier.width(300.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(chips) { (id, name) ->
-                            val c = cats.firstOrNull { it.id == id }
-                            FocusCard(onClick = { pick(id) }, modifier = Modifier.fillMaxWidth().height(52.dp), selected = id == selected) {
-                                Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(name, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    if (c != null && c.isAdult && state.store.parental) Text(if (state.isLocked(c)) "🔒" else "🔓", fontSize = 14.sp)
-                                }
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp)) {
+                        CategoryPanel(state, cats, chips, selected, pick, Modifier.width(310.dp).fillMaxHeight())
+                        Spacer(Modifier.width(20.dp))
+                        if (section == Section.LIVE) {
+                            LiveColumns(state, list, loadingItems, error, selCat) { retry++ }
+                        } else {
+                            Box(Modifier.weight(1f).fillMaxHeight()) {
+                                VodArea(state, section, list, loadingItems, error, selCat) { retry++ }
                             }
                         }
                     }
-                    Spacer(Modifier.width(16.dp))
-                    Box(Modifier.weight(1f).fillMaxHeight()) {
-                        ItemsArea(state, section, list, loadingItems, error, selCat, wide = true) { retry++ }
-                    }
+                    HintBar(state)
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
@@ -374,6 +374,153 @@ fun SearchScreen(state: AppState) {
                     ChannelRow(state, it, i) {
                         if (sec == Section.SERIES) { state.currentSeries = it; state.go(Screen.SERIES_DETAIL) } else state.play(items, i)
                     }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+fun CategoryPanel(state: AppState, cats: List<Category>, chips: List<Pair<String, String>>, selected: String, pick: (String) -> Unit, modifier: Modifier) {
+    LazyColumn(
+        modifier.background(Color(0x1FFFFFFF), RoundedCornerShape(26.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        items(chips) { (id, name) ->
+            val c = cats.firstOrNull { it.id == id }
+            val on = id == selected
+            val icon = when (id) { ALL -> "🌐"; FAV -> "★"; else -> flagFor(name) }
+            FocusCard(
+                onClick = { pick(id) },
+                modifier = Modifier.fillMaxWidth().height(58.dp),
+                shape = RoundedCornerShape(50),
+                background = if (on) Brush.horizontalGradient(listOf(Color(0xFFFFB060), Color(0xFFF2736A))) else null,
+                focusScale = 1.05f,
+            ) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(icon, fontSize = 22.sp, color = C.gold)
+                    Spacer(Modifier.width(12.dp))
+                    Text(name, color = Color.White, fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (c != null && c.isAdult && state.store.parental) Text(if (state.isLocked(c)) "🔒" else "🔓", fontSize = 14.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, list: List<Item>?, loading: Boolean, error: String?, cat: Category?, onRetry: () -> Unit) {
+    if (list == null || list.isEmpty() || state.isLocked(cat) || (error != null && list == null) || loading) {
+        Box(Modifier.weight(1f).fillMaxHeight()) { ItemsArea(state, Section.LIVE, list, loading, error, cat, wide = true, onRetry = onRetry) }
+        return
+    }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var preview by remember(list) { mutableIntStateOf(0) }
+    val ctrl = remember { StreamController(ctx) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { ctrl.release() } }
+    val cur = list.getOrNull(preview)
+    var epg by remember(cur?.key) { mutableStateOf<List<EpgEntry>>(emptyList()) }
+    LaunchedEffect(cur?.key) {
+        if (cur != null) {
+            ctrl.load(state, cur, null, null)
+            epg = runCatching { state.provider()?.epg(cur) ?: emptyList() }.getOrDefault(emptyList())
+        }
+    }
+    LazyColumn(Modifier.weight(1.15f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        itemsIndexed(list, key = { _, it -> it.key }) { i, ch ->
+            val on = i == preview
+            FocusCard(
+                onClick = { if (on) state.play(list, i) else preview = i },
+                modifier = Modifier.fillMaxWidth().height(76.dp),
+                shape = RoundedCornerShape(20.dp),
+                background = if (on) Brush.horizontalGradient(listOf(Color(0xFF5B3DF0), Color(0xFF7A5CFF))) else null,
+                selected = on,
+                focusScale = 1.03f,
+            ) {
+                Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(width = 86.dp, height = 50.dp), contentAlignment = Alignment.Center) {
+                        if (ch.logo.isNotBlank()) AsyncImage(model = ch.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                        else Text(ch.name.take(3).uppercase(), color = C.gold, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Text(ch.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (state.isFav(ch)) Text("★ ", color = C.gold, fontSize = 18.sp)
+                    Text(if (ch.number > 0) ch.number.toString() else (i + 1).toString(), color = Color(0xCCFFFFFF), fontSize = 20.sp)
+                }
+            }
+        }
+    }
+    Spacer(Modifier.width(20.dp))
+    Column(
+        Modifier.weight(1f).fillMaxHeight().background(Color(0x1FFFFFFF), RoundedCornerShape(26.dp)).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(18.dp)).background(Color.Black)) {
+            StreamSurface(ctrl, Modifier.fillMaxSize())
+            if (ctrl.failed) {
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("⚠", color = C.orange, fontSize = 28.sp)
+                    Dim(state.s("errCh"), 13)
+                    if (ctrl.lastError.isNotBlank()) Dim(ctrl.lastError, 10, C.orange, lines = 2)
+                }
+            } else if (ctrl.buffering) {
+                CircularProgressIndicator(color = C.gold, modifier = Modifier.align(Alignment.Center).size(40.dp))
+            }
+        }
+        if (cur != null) {
+            Text(cur.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val now = epg.firstOrNull()
+            Text(if (now != null) now.start + " - " + now.title else state.s("epgGuide") + ": —", color = Color.White, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0x33FFFFFF), RoundedCornerShape(5.dp))) {
+                Box(Modifier.fillMaxWidth(if (now != null) 0.55f else 0f).height(5.dp).background(Brush.horizontalGradient(listOf(Color(0xFFFF7A59), Color(0xFFFFD36B))), RoundedCornerShape(5.dp)))
+            }
+            epg.drop(1).take(2).forEach { e -> Dim(e.start + " - " + e.title, 15, Color(0xCCFFFFFF)) }
+            Spacer(Modifier.weight(1f))
+            Pill("⛶  " + state.s("play"), onClick = { state.play(list, preview) }, primary = true)
+        }
+    }
+}
+
+@Composable
+fun VodArea(state: AppState, section: Section, list: List<Item>?, loading: Boolean, error: String?, cat: Category?, onRetry: () -> Unit) {
+    if (list == null || list.isEmpty() || state.isLocked(cat) || loading) {
+        ItemsArea(state, section, list, loading, error, cat, wide = true, onRetry = onRetry)
+        return
+    }
+    var heroIdx by remember(list) { mutableIntStateOf(0) }
+    val hero = list.getOrNull(heroIdx) ?: list.first()
+    val open: (Int) -> Unit = { i ->
+        val it = list[i]
+        if (section == Section.SERIES) { state.currentSeries = it; state.go(Screen.SERIES_DETAIL) } else state.play(list, i)
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(
+            Modifier.fillMaxWidth().height(250.dp).clip(RoundedCornerShape(24.dp))
+                .background(Brush.horizontalGradient(listOf(Color(0xFF0E0A2A), Color(0xFF2A1A6A))))
+                .border(2.dp, Color(0xFF4F86FF), RoundedCornerShape(24.dp)),
+        ) {
+            if (hero.logo.isNotBlank()) {
+                AsyncImage(model = hero.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxHeight().fillMaxWidth(0.55f).align(Alignment.CenterEnd))
+            }
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF0B0826), 0.45f to Color(0xE60B0826), 0.75f to Color(0x330B0826))))
+            Column(Modifier.align(Alignment.CenterStart).padding(start = 30.dp, end = 30.dp).fillMaxWidth(0.6f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(hero.name.uppercase(), color = Color(0xFFFFC94D), fontSize = 32.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (hero.plot.isNotBlank()) Dim(hero.plot, 15, Color(0xDDFFFFFF), lines = 2)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hero.rating.isNotBlank() && hero.rating != "0") Text("★ " + hero.rating.take(3) + "/10   ", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text("HD", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, modifier = Modifier.border(2.dp, Color(0xFFB98CFF), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+                }
+                RowGap(12.dp) {
+                    Pill("▶  " + state.s("playNow"), onClick = { open(heroIdx) }, primary = true)
+                    Pill((if (state.isFav(hero)) "★ " else "☆ ") + state.s("fav"), onClick = { state.toggleFav(hero) })
+                }
+            }
+        }
+        LazyVerticalGrid(columns = GridCells.Adaptive(160.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            itemsIndexed(list, key = { _, it -> it.key }) { i, it ->
+                Box(Modifier.onFocusChanged { f -> if (f.hasFocus) heroIdx = i }) {
+                    Poster(state, it) { open(i) }
                 }
             }
         }
