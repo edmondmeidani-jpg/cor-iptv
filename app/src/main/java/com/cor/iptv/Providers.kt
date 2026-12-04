@@ -36,6 +36,21 @@ object Providers {
         list.sortedWith(compareBy<Item>({ if (it.number > 0) it.number else Int.MAX_VALUE }, { it.name.lowercase() }))
 }
 
+/** Parses a list answer that some panels send as an array and others as an object (or empty/garbage). */
+private fun safeArray(text: String): JSONArray {
+    val t = text.trim()
+    return when {
+        t.startsWith("[") -> runCatching { JSONArray(t) }.getOrDefault(JSONArray())
+        t.startsWith("{") -> runCatching {
+            val o = JSONObject(t)
+            val a = JSONArray()
+            o.keys().forEach { k -> o.optJSONObject(k)?.let { a.put(it) } }
+            a
+        }.getOrDefault(JSONArray())
+        else -> JSONArray()
+    }
+}
+
 private fun JSONArray?.objects(): List<JSONObject> {
     if (this == null) return emptyList()
     return (0 until length()).mapNotNull { optJSONObject(it) }
@@ -114,7 +129,7 @@ class XtreamProvider(private val p: Portal) : Provider {
             Section.MOVIES -> "get_vod_categories"
             Section.SERIES -> "get_series_categories"
         }
-        return JSONArray(Net.get(api(action))).objects().map {
+        return safeArray(Net.get(api(action))).objects().map {
             Category(it.optString("category_id"), it.optString("category_name"))
         }
     }
@@ -122,14 +137,14 @@ class XtreamProvider(private val p: Portal) : Provider {
     override suspend fun items(section: Section, categoryId: String): List<Item> {
         val cat = if (categoryId == "*") "" else "&category_id=" + Providers.enc(categoryId)
         return when (section) {
-            Section.LIVE -> Providers.sortByNumber(JSONArray(Net.get(api("get_live_streams", cat))).objects().map {
+            Section.LIVE -> Providers.sortByNumber(safeArray(Net.get(api("get_live_streams", cat))).objects().map {
                 Item(
                     id = it.optString("stream_id"), name = it.optString("name"), section = section,
                     categoryId = it.optString("category_id"), logo = it.optString("stream_icon"),
                     number = it.optInt("num", 0), epgId = it.optString("epg_channel_id"),
                 )
             })
-            Section.MOVIES -> JSONArray(Net.get(api("get_vod_streams", cat))).objects().map {
+            Section.MOVIES -> safeArray(Net.get(api("get_vod_streams", cat))).objects().map {
                 Item(
                     id = it.optString("stream_id"), name = it.optString("name"), section = section,
                     categoryId = it.optString("category_id"), logo = it.optString("stream_icon"),
@@ -137,7 +152,7 @@ class XtreamProvider(private val p: Portal) : Provider {
                     extension = it.optString("container_extension", "mp4"),
                 )
             }
-            Section.SERIES -> JSONArray(Net.get(api("get_series", cat))).objects().map {
+            Section.SERIES -> safeArray(Net.get(api("get_series", cat))).objects().map {
                 Item(
                     id = it.optString("series_id"), name = it.optString("name"), section = section,
                     categoryId = it.optString("category_id"), logo = it.optString("cover"),

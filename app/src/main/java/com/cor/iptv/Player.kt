@@ -93,6 +93,9 @@ fun PlayerScreen(state: AppState) {
     var dur by remember { mutableLongStateOf(0L) }
     val focus = remember { FocusRequester() }
     val exo = ctrl.exo
+    val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
+    val drawerW = if (screenW > 900.dp) 380.dp else (screenW * 0.42f).coerceIn(240.dp, 340.dp)
+    val drawerOn = isLive && state.playList.size > 1
 
     LaunchedEffect(mediaKey) {
         ctrl.load(state, item, series, episode)
@@ -261,7 +264,7 @@ fun PlayerScreen(state: AppState) {
             Row(
                 Modifier.fillMaxWidth().align(Alignment.TopCenter)
                     .background(Brush.verticalGradient(listOf(Color(0xCC05031A), Color.Transparent)))
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                    .padding(start = if (drawerOn) drawerW + 16.dp else 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Pill("‹", onClick = { state.back() })
@@ -276,13 +279,13 @@ fun PlayerScreen(state: AppState) {
                 }
                 if (item != null) Pill(if (state.isFav(item)) "★" else "☆", onClick = { state.toggleFav(item) }, color = C.gold)
             }
-            if (isLive && state.playList.size > 1) {
-                ChannelDrawer(state, onPick = { i -> state.playIndex = i; overlayTick++ }, onTouch = { overlayTick++ })
+            if (drawerOn) {
+                ChannelDrawer(state, drawerW, onPick = { i -> state.playIndex = i; overlayTick++ }, onTouch = { overlayTick++ })
             }
             Column(
                 Modifier.fillMaxWidth().align(Alignment.BottomCenter)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE605031A))))
-                    .padding(horizontal = 24.dp, vertical = 18.dp),
+                    .padding(start = if (drawerOn) drawerW + 16.dp else 24.dp, end = 24.dp, top = 18.dp, bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (!isLive && dur > 0) {
@@ -318,7 +321,7 @@ fun PlayerScreen(state: AppState) {
 
 /** Channel list on the left of the player: tap the screen, pick another channel. */
 @Composable
-private fun ChannelDrawer(state: AppState, onPick: (Int) -> Unit, onTouch: () -> Unit) {
+private fun ChannelDrawer(state: AppState, w: androidx.compose.ui.unit.Dp, onPick: (Int) -> Unit, onTouch: () -> Unit) {
     val list = state.playList
     val cur = state.playIndex
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (cur - 3).coerceAtLeast(0))
@@ -329,13 +332,11 @@ private fun ChannelDrawer(state: AppState, onPick: (Int) -> Unit, onTouch: () ->
         runCatching { fr.requestFocus() }
     }
     LaunchedEffect(ls.isScrollInProgress) { if (ls.isScrollInProgress) onTouch() }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = if (maxWidth > 700.dp) 380.dp else (maxWidth * 0.62f)
+    Box(Modifier.fillMaxSize()) {
         Column(
-            Modifier.padding(top = 96.dp, bottom = 120.dp, start = 12.dp)
-                .width(w).fillMaxHeight()
-                .background(Brush.horizontalGradient(listOf(Color(0xF0120836), Color(0xD9120836))), RoundedCornerShape(22.dp))
-                .padding(10.dp),
+            Modifier.width(w).fillMaxHeight()
+                .background(Color(0xFF130A38), RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
+                .padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 10.dp),
         ) {
             Text(state.s("live") + " · " + list.size, color = C.gold, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
             LazyColumn(state = ls, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -345,7 +346,7 @@ private fun ChannelDrawer(state: AppState, onPick: (Int) -> Unit, onTouch: () ->
                         onClick = { onPick(i) },
                         modifier = (if (on) Modifier.focusRequester(fr) else Modifier).fillMaxWidth().height(54.dp),
                         shape = RoundedCornerShape(14.dp),
-                        background = if (on) Brush.horizontalGradient(listOf(Color(0xFF5B3DF0), Color(0xFF7A5CFF))) else null,
+                        background = if (on) Brush.horizontalGradient(listOf(Color(0xFF5B3DF0), Color(0xFF7A5CFF))) else Brush.horizontalGradient(listOf(Color(0xFF221553), Color(0xFF1C1148))),
                         selected = on,
                         focusScale = 1.03f,
                     ) {

@@ -179,7 +179,7 @@ fun ItemsArea(state: AppState, section: Section, list: List<Item>?, loading: Boo
                 Pill("PIN", onClick = { state.requirePin { state.unlocked[cat!!.id] = true } }, primary = true)
             }
         }
-        error != null && list == null -> ErrorBox(state, state.s("errNet"), state.s("errNetTxt"), onRetry)
+        error != null && list == null -> ErrorBox(state, state.s("errNet"), state.s("errNetTxt") + "\n(" + error.take(80) + ")", onRetry)
         list == null || loading -> Loading(state)
         list.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

@@ -14,7 +14,7 @@ object Net {
 
     val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(40, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .retryOnConnectionFailure(true)
@@ -37,7 +37,15 @@ object Net {
         }
     }
 
-    suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
+    suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String =
+        try {
+            getOnce(url, headers)
+        } catch (e: IOException) {
+            kotlinx.coroutines.delay(700)
+            getOnce(url, headers)
+        }
+
+    private suspend fun getOnce(url: String, headers: Map<String, String>): String = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(url).header("User-Agent", headers["User-Agent"] ?: UA)
         headers.forEach { (k, v) -> if (k != "User-Agent") b.header(k, v) }
         client.newCall(b.build()).execute().use { r ->
