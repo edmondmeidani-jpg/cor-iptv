@@ -85,6 +85,29 @@ class XtreamProvider(private val p: Portal) : Provider {
         return listOf(base) + (serverBases ?: emptyList())
     }
 
+    /** Stream address patterns taken from the provider's own M3U list (get.php). */
+    private var m3uPatterns: List<String>? = null
+
+    private suspend fun m3uPatterns(): List<String> {
+        m3uPatterns?.let { return it }
+        val out = ArrayList<String>()
+        for (output in listOf("ts", "m3u8")) {
+            runCatching {
+                val txt = Net.head("$base/get.php?$auth&type=m3u_plus&output=$output", 48_000)
+                txt.lineSequence().map { it.trim() }
+                    .filter { it.startsWith("http") && !it.contains("/movie/") && !it.contains("/series/") }
+                    .take(3)
+                    .forEach { line ->
+                        // turn ".../123456.ts" into a pattern with {id}
+                        val m = Regex("^(.*/)(\\d+)(\\.[a-z0-9]+)?(\\?.*)?$").find(line)
+                        if (m != null) out += m.groupValues[1] + "{id}" + m.groupValues[3] + m.groupValues[4]
+                    }
+            }
+        }
+        m3uPatterns = out.distinct()
+        return m3uPatterns!!
+    }
+
     override suspend fun categories(section: Section): List<Category> {
         val action = when (section) {
             Section.LIVE -> "get_live_categories"
@@ -144,12 +167,16 @@ class XtreamProvider(private val p: Portal) : Provider {
 
     private fun u() = Providers.enc(p.user) + "/" + Providers.enc(p.pass)
 
-    override suspend fun streamUrls(item: Item): List<String> = bases().flatMap { b ->
-        when (item.section) {
-            Section.LIVE -> listOf("$b/live/${u()}/${item.id}.ts", "$b/live/${u()}/${item.id}.m3u8", "$b/${u()}/${item.id}")
-            Section.MOVIES -> listOf("$b/movie/${u()}/${item.id}.${item.extension.ifBlank { "mp4" }}")
-            Section.SERIES -> emptyList()
+    override suspend fun streamUrls(item: Item): List<String> {
+        val direct = bases().flatMap { b ->
+            when (item.section) {
+                Section.LIVE -> listOf("$b/live/${u()}/${item.id}.ts", "$b/live/${u()}/${item.id}.m3u8", "$b/${u()}/${item.id}")
+                Section.MOVIES -> listOf("$b/movie/${u()}/${item.id}.${item.extension.ifBlank { "mp4" }}")
+                Section.SERIES -> emptyList()
+            }
         }
+        val fromList = if (item.section == Section.LIVE) m3uPatterns().map { it.replace("{id}", item.id) } else emptyList()
+        return (fromList + direct).distinct()
     }
 
     override suspend fun episodeUrls(series: Item, ep: Episode): List<String> =

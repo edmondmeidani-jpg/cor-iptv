@@ -20,6 +20,23 @@ object Net {
         .retryOnConnectionFailure(true)
         .build()
 
+    /** Reads only the beginning of a (possibly huge) response. */
+    suspend fun head(url: String, maxBytes: Int = 65_536): String = withContext(Dispatchers.IO) {
+        val r = Request.Builder().url(url).header("User-Agent", PLAYER_UA).build()
+        client.newCall(r).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("HTTP " + resp.code)
+            val src = resp.body?.byteStream() ?: return@use ""
+            val buf = ByteArray(maxBytes)
+            var n = 0
+            while (n < maxBytes) {
+                val k = src.read(buf, n, maxBytes - n)
+                if (k <= 0) break
+                n += k
+            }
+            String(buf, 0, n)
+        }
+    }
+
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(url).header("User-Agent", headers["User-Agent"] ?: UA)
         headers.forEach { (k, v) -> if (k != "User-Agent") b.header(k, v) }

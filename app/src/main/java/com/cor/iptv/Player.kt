@@ -162,7 +162,8 @@ fun PlayerScreen(state: AppState) {
                 Text("⚠", fontSize = 40.sp, color = C.orange)
                 Title(state.s("errCh"), 20)
                 Dim(state.s("errChTxt"), 14, lines = 3)
-                if (ctrl.lastError.isNotBlank()) Dim(ctrl.lastError, 11, C.orange, lines = 3)
+                if (ctrl.lastError.isNotBlank()) Dim(ctrl.lastError, 11, C.orange, lines = 2)
+                ctrl.log.distinct().take(6).forEach { Dim(it, 11, C.dim) }
                 val acc = state.account
                 if (acc != null && acc.maxCons.isNotBlank()) {
                     val full = (acc.activeCons.toIntOrNull() ?: 0) >= (acc.maxCons.toIntOrNull() ?: 99)

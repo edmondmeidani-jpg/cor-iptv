@@ -63,6 +63,7 @@ class StreamController(ctx: Context) {
     var playing by mutableStateOf(false)
     var failed by mutableStateOf(false)
     var lastError by mutableStateOf("")
+    var log by mutableStateOf<List<String>>(emptyList())
     var attempt by mutableIntStateOf(0)
     var total by mutableIntStateOf(0)
     private var candidates: List<StreamTry> = emptyList()
@@ -86,6 +87,12 @@ class StreamController(ctx: Context) {
             override fun onPlayerError(error: PlaybackException) {
                 val cause = error.cause?.message?.take(120) ?: ""
                 lastError = error.errorCodeName + if (cause.isNotBlank()) " · $cause" else ""
+                candidates.getOrNull(attempt)?.let { c ->
+                    val host = Regex("^https?://([^/]+)").find(c.url)?.groupValues?.get(1) ?: "?"
+                    val code = Regex("(\\d{3})").find(cause)?.value ?: error.errorCodeName.removePrefix("ERROR_CODE_")
+                    val kind = c.url.substringAfterLast('.').take(4).let { if (it.length <= 4 && !it.contains('/')) it else "" }
+                    log = (log + "$host ${if (kind.isNotEmpty()) ".$kind " else ""}→ $code").takeLast(12)
+                }
                 start(attempt + 1)
             }
         })
@@ -97,6 +104,7 @@ class StreamController(ctx: Context) {
         failed = false
         buffering = true
         lastError = ""
+        log = emptyList()
         val p = state.provider()
         val urls = try {
             when {
