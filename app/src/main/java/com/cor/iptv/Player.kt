@@ -135,6 +135,16 @@ fun PlayerScreen(state: AppState) {
             .focusable()
             .onKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
+                // Channel list open on TV: let the arrows move inside the list.
+                if (overlay && isLive && state.playList.size > 1) {
+                    val k = ev.key.nativeKeyCode
+                    if (k == AKeyEvent.KEYCODE_DPAD_UP || k == AKeyEvent.KEYCODE_DPAD_DOWN || k == AKeyEvent.KEYCODE_DPAD_LEFT ||
+                        k == AKeyEvent.KEYCODE_DPAD_RIGHT || k == AKeyEvent.KEYCODE_DPAD_CENTER || k == AKeyEvent.KEYCODE_ENTER
+                    ) {
+                        overlayTick++
+                        return@onKeyEvent false
+                    }
+                }
                 when (ev.key.nativeKeyCode) {
                     AKeyEvent.KEYCODE_DPAD_UP, AKeyEvent.KEYCODE_CHANNEL_UP, AKeyEvent.KEYCODE_PAGE_UP -> { step(1); true }
                     AKeyEvent.KEYCODE_DPAD_DOWN, AKeyEvent.KEYCODE_CHANNEL_DOWN, AKeyEvent.KEYCODE_PAGE_DOWN -> { step(-1); true }
