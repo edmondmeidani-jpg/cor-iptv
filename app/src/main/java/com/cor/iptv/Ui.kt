@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -170,14 +171,25 @@ fun flagFor(name: String): String {
 
 @Composable
 fun HintBar(state: AppState, modifier: Modifier = Modifier) {
-    Row(modifier.padding(horizontal = 28.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("OK", color = C.dim, fontSize = 11.sp, modifier = Modifier.border(1.dp, C.dim, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
-        Text("  " + state.s("play") + "     ", color = C.dim, fontSize = 14.sp)
-        Text("Back", color = C.dim, fontSize = 11.sp, modifier = Modifier.border(1.dp, C.dim, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
-        Text("  " + state.s("back"), color = C.dim, fontSize = 14.sp)
-        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-        listOf(Color(0xFFE5383B), Color(0xFF2FBF5A), Color(0xFFFFC94D), Color(0xFF3A8DFF)).forEach {
-            Box(Modifier.padding(start = 8.dp).size(14.dp).background(it, RoundedCornerShape(4.dp)))
+    Row(
+        modifier.fillMaxWidth().background(Color(0x40140A3C)).padding(horizontal = 32.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf(Color(0xFF8A8AA8), Color(0xFFFFB060), Color(0xFF8A5CFF), Color(0xFF3FC48F)).forEach {
+            Box(Modifier.padding(end = 10.dp).size(13.dp).background(it, RoundedCornerShape(50)))
         }
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        @Composable
+        fun item(icon: String, iconColor: Color, label: String, onClick: (() -> Unit)?) {
+            val mod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+            Row(mod.padding(start = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(icon, color = iconColor, fontSize = 18.sp)
+                Text("  " + label, color = Color(0xDDFFFFFF), fontSize = 16.sp)
+            }
+        }
+        item("⌕", Color(0xFF5AD1FF), state.s("search")) { state.go(Screen.SEARCH) }
+        item("☆", C.gold, state.s("fav")) { state.home(); state.go(Screen.FAVORITES) }
+        item("▦", Color(0xFFFFB060), state.s("category"), null)
+        item("Ⓞ", C.dim, "OK / " + state.s("play"), null)
     }
 }
