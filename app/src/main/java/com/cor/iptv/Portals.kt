@@ -86,7 +86,7 @@ fun PortalsScreen(state: AppState) {
                 Triple(PortalKind.XTREAM, PIcon.KEY, Triple(state.s("xtream"), state.s("xtreamSub"), listOf(Color(0xFFF6D29A), Color(0xFF9A6A34), Color(0xFFE2B067)))),
                 Triple(PortalKind.M3U, PIcon.DOC, Triple(state.s("m3u"), state.s("m3uSub"), listOf(Color(0xFF9FF5EA), Color(0xFF17958C), Color(0xFF2FD6C8)))),
             )
-            val cardH = if (wide) (if (state.portals.isEmpty()) 340.dp else 230.dp) else 150.dp
+            val cardH = if (wide) (if (state.portals.isEmpty()) 260.dp else 190.dp) else 118.dp
             @Composable
             fun typeCard(i: Int, mod: Modifier) {
                 val (kind, icon, t) = types[i]
@@ -95,7 +95,7 @@ fun PortalsScreen(state: AppState) {
             }
             if (wide) {
                 if (state.portals.isEmpty()) Spacer(Modifier.weight(0.5f)) else Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp), horizontalArrangement = Arrangement.spacedBy(34.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 110.dp), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
                     for (i in types.indices) typeCard(i, Modifier.weight(1f))
                 }
             } else {
@@ -185,17 +185,17 @@ private fun TypeCard(title: String, sub: String, icon: PIcon, light: Color, dark
             Box(Modifier.fillMaxWidth().height(h / 2.4f).background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF))), inner))
             if (wide) {
                 Column(Modifier.fillMaxSize().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    PremiumIcon(icon, Modifier.size(h * 0.36f), light, dark)
+                    PremiumIcon(icon, Modifier.size(h * 0.3f), light, dark)
                     Spacer(Modifier.height(h * 0.07f))
-                    GoldTitle(title, if (h > 300.dp) 46 else 36, serif = false)
-                    Text(sub, color = C.white, fontSize = if (h > 300.dp) 22.sp else 17.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    GoldTitle(title, if (h > 220.dp) 36 else 30, serif = false)
+                    Text(sub, color = C.white, fontSize = if (h > 220.dp) 18.sp else 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             } else {
                 Row(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PremiumIcon(icon, Modifier.size(70.dp), light, dark)
+                    PremiumIcon(icon, Modifier.size(54.dp), light, dark)
                     Spacer(Modifier.width(18.dp))
                     Column {
-                        GoldTitle(title, 28, serif = false)
+                        GoldTitle(title, 24, serif = false)
                         Text(sub, color = C.white, fontSize = 15.sp, maxLines = 2)
                     }
                 }
