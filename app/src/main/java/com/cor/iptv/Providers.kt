@@ -1,0 +1,361 @@
+package com.cor.iptv
+
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+interface Provider {
+    suspend fun account(): AccountInfo
+    suspend fun categories(section: Section): List<Category>
+    /** categoryId = "*" loads every item of the section. */
+    suspend fun items(section: Section, categoryId: String): List<Item>
+    suspend fun episodes(series: Item): List<Episode>
+    suspend fun streamUrls(item: Item): List<String>
+    suspend fun episodeUrls(series: Item, ep: Episode): List<String>
+    suspend fun epg(item: Item): List<EpgEntry>
+}
+
+object Providers {
+    fun create(p: Portal, mac: String): Provider = when (p.kind) {
+        PortalKind.XTREAM -> XtreamProvider(p)
+        PortalKind.MAC -> StalkerProvider(p, p.mac.ifBlank { mac })
+        PortalKind.M3U -> M3uProvider(p)
+    }
+
+    fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+    fun fmtDate(ms: Long): String = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date(ms))
+
+    fun sortByNumber(list: List<Item>): List<Item> =
+        list.sortedWith(compareBy<Item>({ if (it.number > 0) it.number else Int.MAX_VALUE }, { it.name.lowercase() }))
+}
+
+private fun JSONArray?.objects(): List<JSONObject> {
+    if (this == null) return emptyList()
+    return (0 until length()).mapNotNull { optJSONObject(it) }
+}
+
+/* ---------------------------------------------------------------- Xtream Codes */
+
+class XtreamProvider(private val p: Portal) : Provider {
+    private val base: String = p.url.trim().trimEnd('/').let { u ->
+        val withScheme = if (u.startsWith("http")) u else "http://$u"
+        withScheme.substringBefore("/player_api.php").substringBefore("/get.php").trimEnd('/')
+    }
+    private val auth = "username=" + Providers.enc(p.user) + "&password=" + Providers.enc(p.pass)
+    private fun api(action: String = "", extra: String = "") =
+        "$base/player_api.php?$auth" + (if (action.isNotEmpty()) "&action=$action" else "") + extra
+
+    override suspend fun account(): AccountInfo {
+        val o = JSONObject(Net.get(api()))
+        val ui = o.optJSONObject("user_info") ?: return AccountInfo()
+        if (ui.optInt("auth", 1) == 0) throw IllegalStateException("auth")
+        val exp = ui.optString("exp_date", "")
+        val date = exp.toLongOrNull()?.let { Providers.fmtDate(it * 1000L) } ?: ""
+        return AccountInfo(date, ui.optString("status", ""))
+    }
+
+    override suspend fun categories(section: Section): List<Category> {
+        val action = when (section) {
+            Section.LIVE -> "get_live_categories"
+            Section.MOVIES -> "get_vod_categories"
+            Section.SERIES -> "get_series_categories"
+        }
+        return JSONArray(Net.get(api(action))).objects().map {
+            Category(it.optString("category_id"), it.optString("category_name"))
+        }
+    }
+
+    override suspend fun items(section: Section, categoryId: String): List<Item> {
+        val cat = if (categoryId == "*") "" else "&category_id=" + Providers.enc(categoryId)
+        return when (section) {
+            Section.LIVE -> Providers.sortByNumber(JSONArray(Net.get(api("get_live_streams", cat))).objects().map {
+                Item(
+                    id = it.optString("stream_id"), name = it.optString("name"), section = section,
+                    categoryId = it.optString("category_id"), logo = it.optString("stream_icon"),
+                    number = it.optInt("num", 0), epgId = it.optString("epg_channel_id"),
+                )
+            })
+            Section.MOVIES -> JSONArray(Net.get(api("get_vod_streams", cat))).objects().map {
+                Item(
+                    id = it.optString("stream_id"), name = it.optString("name"), section = section,
+                    categoryId = it.optString("category_id"), logo = it.optString("stream_icon"),
+                    number = it.optInt("num", 0), rating = it.optString("rating"),
+                    extension = it.optString("container_extension", "mp4"),
+                )
+            }
+            Section.SERIES -> JSONArray(Net.get(api("get_series", cat))).objects().map {
+                Item(
+                    id = it.optString("series_id"), name = it.optString("name"), section = section,
+                    categoryId = it.optString("category_id"), logo = it.optString("cover"),
+                    number = it.optInt("num", 0), rating = it.optString("rating"), plot = it.optString("plot"),
+                )
+            }
+        }
+    }
+
+    override suspend fun episodes(series: Item): List<Episode> {
+        val o = JSONObject(Net.get(api("get_series_info", "&series_id=" + Providers.enc(series.id))))
+        val eps = o.optJSONObject("episodes") ?: return emptyList()
+        val out = ArrayList<Episode>()
+        eps.keys().forEach { season ->
+            eps.optJSONArray(season).objects().forEach { e ->
+                out += Episode(
+                    id = e.optString("id"),
+                    season = e.optInt("season", season.toIntOrNull() ?: 1),
+                    number = e.optInt("episode_num", 0),
+                    title = e.optString("title"),
+                    extension = e.optString("container_extension", "mp4"),
+                )
+            }
+        }
+        return out.sortedWith(compareBy({ it.season }, { it.number }))
+    }
+
+    private fun u() = Providers.enc(p.user) + "/" + Providers.enc(p.pass)
+
+    override suspend fun streamUrls(item: Item): List<String> = when (item.section) {
+        Section.LIVE -> listOf("$base/live/${u()}/${item.id}.m3u8", "$base/live/${u()}/${item.id}.ts", "$base/${u()}/${item.id}")
+        Section.MOVIES -> listOf("$base/movie/${u()}/${item.id}.${item.extension.ifBlank { "mp4" }}")
+        Section.SERIES -> emptyList()
+    }
+
+    override suspend fun episodeUrls(series: Item, ep: Episode): List<String> =
+        listOf("$base/series/${u()}/${ep.id}.${ep.extension.ifBlank { "mp4" }}")
+
+    override suspend fun epg(item: Item): List<EpgEntry> {
+        val o = JSONObject(Net.get(api("get_short_epg", "&stream_id=" + item.id + "&limit=5")))
+        return o.optJSONArray("epg_listings").objects().map {
+            val t = it.optString("title")
+            val title = runCatching { String(Base64.decode(t, Base64.DEFAULT)) }.getOrDefault(t)
+            val start = it.optString("start").let { s -> if (s.length >= 16) s.substring(11, 16) else s }
+            EpgEntry(start, title)
+        }
+    }
+}
+
+/* ---------------------------------------------------------------- MAC / Stalker portal */
+
+class StalkerProvider(private val p: Portal, private val mac: String) : Provider {
+    private val root: String = p.url.trim().let { if (it.startsWith("http")) it else "http://$it" }.trimEnd('/')
+    private val endpoints: List<String> = run {
+        val origin = Regex("^(https?://[^/]+)").find(root)?.value ?: root
+        val list = ArrayList<String>()
+        if (root.contains("stalker_portal")) list += root.substringBefore("stalker_portal") + "stalker_portal/server/load.php"
+        if (root.endsWith(".php")) list += root
+        list += root.removeSuffix("/c") + "/portal.php"
+        list += "$origin/portal.php"
+        list += "$origin/stalker_portal/server/load.php"
+        list += "$origin/c/portal.php"
+        list.distinct()
+    }
+    private var endpoint: String? = null
+    private var token: String = ""
+
+    private fun headers(): Map<String, String> {
+        val h = HashMap<String, String>()
+        h["User-Agent"] = "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3"
+        h["X-User-Agent"] = "Model: MAG250; Link: WiFi"
+        h["Cookie"] = "mac=" + Providers.enc(mac) + "; stb_lang=en; timezone=Europe%2FParis"
+        h["Referer"] = "$root/"
+        if (token.isNotEmpty()) h["Authorization"] = "Bearer $token"
+        return h
+    }
+
+    private suspend fun call(query: String): JSONObject {
+        ensureAuth()
+        val txt = Net.get(endpoint + "?" + query + "&JsHttpRequest=1-xml", headers())
+        return JSONObject(txt)
+    }
+
+    private suspend fun ensureAuth() {
+        if (endpoint != null && token.isNotEmpty()) return
+        var lastError: Exception? = null
+        for (e in endpoints) {
+            try {
+                val txt = Net.get("$e?type=stb&action=handshake&token=&JsHttpRequest=1-xml", headers())
+                val js = JSONObject(txt).optJSONObject("js") ?: continue
+                val tk = js.optString("token")
+                if (tk.isBlank()) continue
+                endpoint = e
+                token = tk
+                Net.get(
+                    "$e?type=stb&action=get_profile&hd=1&ver=ImageDescription%3A+0.2.18-r23-250&num_banks=2&stb_type=MAG250&image_version=218&video_out=hdmi&auth_second_step=1&hw_version=1.7-BD-00&not_valid_token=0&JsHttpRequest=1-xml",
+                    headers(),
+                )
+                return
+            } catch (ex: Exception) {
+                lastError = ex
+            }
+        }
+        throw lastError ?: IllegalStateException("portal")
+    }
+
+    override suspend fun account(): AccountInfo {
+        val js = call("type=account_info&action=get_main_info").optJSONObject("js") ?: return AccountInfo()
+        val raw = js.optString("end_date").ifBlank { js.optString("phone") }.ifBlank { js.optString("expire_billing_date") }
+        val m = Regex("(\\d{4})-(\\d{2})-(\\d{2})").find(raw)
+        val date = if (m != null) "${m.groupValues[3]}.${m.groupValues[2]}.${m.groupValues[1]}" else raw
+        return AccountInfo(date, "")
+    }
+
+    override suspend fun categories(section: Section): List<Category> {
+        val q = when (section) {
+            Section.LIVE -> "type=itv&action=get_genres"
+            Section.MOVIES -> "type=vod&action=get_categories"
+            Section.SERIES -> "type=series&action=get_categories"
+        }
+        return call(q).optJSONArray("js").objects()
+            .filter { it.optString("id") != "*" }
+            .map { Category(it.optString("id"), it.optString("title")) }
+    }
+
+    override suspend fun items(section: Section, categoryId: String): List<Item> {
+        if (section == Section.LIVE) {
+            val data = call("type=itv&action=get_all_channels").optJSONObject("js")?.optJSONArray("data").objects()
+            val all = data.map {
+                Item(
+                    id = it.optString("id"), name = it.optString("name"), section = section,
+                    categoryId = it.optString("tv_genre_id"), logo = it.optString("logo"),
+                    number = it.optInt("number", 0), cmd = it.optString("cmd"),
+                )
+            }
+            return Providers.sortByNumber(if (categoryId == "*") all else all.filter { it.categoryId == categoryId })
+        }
+        val type = if (section == Section.MOVIES) "vod" else "series"
+        val cat = if (categoryId == "*") "*" else categoryId
+        val out = ArrayList<Item>()
+        var page = 1
+        while (page <= 8) {
+            val js = call("type=$type&action=get_ordered_list&category=" + Providers.enc(cat) + "&sortby=added&p=$page").optJSONObject("js") ?: break
+            val data = js.optJSONArray("data").objects()
+            data.forEach {
+                out += Item(
+                    id = it.optString("id"), name = it.optString("name"), section = section,
+                    categoryId = categoryId, logo = it.optString("screenshot_uri"),
+                    rating = it.optString("rating_imdb"), plot = it.optString("description"), cmd = it.optString("cmd"),
+                )
+            }
+            val total = js.optInt("total_items", 0)
+            val per = js.optInt("max_page_items", 14).coerceAtLeast(1)
+            if (data.isEmpty() || page * per >= total) break
+            page++
+        }
+        return out
+    }
+
+    override suspend fun episodes(series: Item): List<Episode> {
+        val js = call("type=series&action=get_ordered_list&movie_id=" + Providers.enc(series.id) + "&season_id=0&episode_id=0")
+            .optJSONObject("js") ?: return emptyList()
+        val out = ArrayList<Episode>()
+        js.optJSONArray("data").objects().forEachIndexed { si, season ->
+            val sNum = Regex("(\\d+)").find(season.optString("name"))?.value?.toIntOrNull() ?: (si + 1)
+            val eps = season.optJSONArray("series")
+            val cmd = season.optString("cmd")
+            if (eps != null) {
+                for (i in 0 until eps.length()) {
+                    val n = eps.optInt(i)
+                    out += Episode(id = season.optString("id") + ":" + n, season = sNum, number = n, title = "E$n", cmd = cmd)
+                }
+            }
+        }
+        return out
+    }
+
+    private suspend fun link(type: String, cmd: String, extra: String = ""): String {
+        val js = call("type=$type&action=create_link&cmd=" + Providers.enc(cmd) + extra + "&forced_storage=undefined&disable_ad=0&download=0").optJSONObject("js")
+        val c = js?.optString("cmd") ?: cmd
+        return c.removePrefix("ffmpeg ").removePrefix("auto ").trim()
+    }
+
+    override suspend fun streamUrls(item: Item): List<String> = when (item.section) {
+        Section.LIVE -> listOf(link("itv", item.cmd))
+        else -> listOf(link("vod", item.cmd))
+    }
+
+    override suspend fun episodeUrls(series: Item, ep: Episode): List<String> =
+        listOf(link("vod", ep.cmd, "&series=" + ep.number))
+
+    override suspend fun epg(item: Item): List<EpgEntry> {
+        val arr = call("type=itv&action=get_short_epg&ch_id=" + Providers.enc(item.id) + "&size=5").optJSONArray("js")
+        return arr.objects().map {
+            val t = it.optString("t_time").ifBlank { it.optString("time").let { s -> if (s.length >= 16) s.substring(11, 16) else s } }
+            EpgEntry(t, it.optString("name"))
+        }
+    }
+}
+
+/* ---------------------------------------------------------------- M3U playlist */
+
+class M3uProvider(private val p: Portal) : Provider {
+    private var cache: List<Item>? = null
+    private var cats: Map<Section, List<Category>> = emptyMap()
+
+    private suspend fun load(): List<Item> {
+        cache?.let { return it }
+        val text = Net.get(p.url.trim())
+        val items = ArrayList<Item>()
+        val catSets = HashMap<Section, LinkedHashMap<String, Category>>()
+        var info: String? = null
+        var idx = 0
+        text.lineSequence().forEach { raw ->
+            val line = raw.trim()
+            when {
+                line.startsWith("#EXTINF", true) -> { info = line }
+                line.isEmpty() || line.startsWith("#") -> Unit
+                else -> {
+                    val inf = info ?: ""
+                    fun attr(n: String) = Regex("$n=\"([^\"]*)\"", RegexOption.IGNORE_CASE).find(inf)?.groupValues?.get(1) ?: ""
+                    val name = inf.substringAfterLast(",", "").trim().ifBlank { "Channel ${idx + 1}" }
+                    val group = attr("group-title").ifBlank { "—" }
+                    val lower = line.lowercase()
+                    val section = when {
+                        lower.contains("/movie/") -> Section.MOVIES
+                        lower.contains("/series/") -> Section.SERIES
+                        else -> Section.LIVE
+                    }
+                    val catId = section.name + "|" + group
+                    catSets.getOrPut(section) { LinkedHashMap() }.getOrPut(catId) { Category(catId, group) }
+                    idx++
+                    items += Item(
+                        id = idx.toString(), name = name, section = section, categoryId = catId,
+                        logo = attr("tvg-logo"), number = attr("tvg-chno").toIntOrNull() ?: idx,
+                        url = line, epgId = attr("tvg-id"),
+                    )
+                    info = null
+                }
+            }
+        }
+        cats = catSets.mapValues { it.value.values.toList() }
+        cache = items
+        return items
+    }
+
+    override suspend fun account(): AccountInfo {
+        load()
+        return AccountInfo()
+    }
+
+    override suspend fun categories(section: Section): List<Category> {
+        load()
+        return cats[section] ?: emptyList()
+    }
+
+    override suspend fun items(section: Section, categoryId: String): List<Item> {
+        val all = load().filter { it.section == section && (categoryId == "*" || it.categoryId == categoryId) }
+        return if (section == Section.LIVE) Providers.sortByNumber(all) else all
+    }
+
+    override suspend fun episodes(series: Item): List<Episode> =
+        listOf(Episode(id = series.id, season = 1, number = 1, title = series.name, url = series.url))
+
+    override suspend fun streamUrls(item: Item): List<String> = listOf(item.url)
+
+    override suspend fun episodeUrls(series: Item, ep: Episode): List<String> = listOf(ep.url.ifBlank { series.url })
+
+    override suspend fun epg(item: Item): List<EpgEntry> = emptyList()
+}
