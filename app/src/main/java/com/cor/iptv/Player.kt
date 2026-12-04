@@ -45,6 +45,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 
 private fun fmtTime(ms: Long): String {
     if (ms <= 0) return "00:00"
@@ -90,7 +97,7 @@ fun PlayerScreen(state: AppState) {
     }
     LaunchedEffect(overlay, overlayTick) {
         if (overlay) {
-            delay(6_000)
+            delay(if (isLive && state.playList.size > 1) 10_000 else 6_000)
             overlay = false
             runCatching { focus.requestFocus() }
         }
@@ -206,6 +213,9 @@ fun PlayerScreen(state: AppState) {
                 }
                 if (item != null) Pill(if (state.isFav(item)) "★" else "☆", onClick = { state.toggleFav(item) }, color = C.gold)
             }
+            if (isLive && state.playList.size > 1) {
+                ChannelDrawer(state, onPick = { i -> state.playIndex = i; overlayTick++ }, onTouch = { overlayTick++ })
+            }
             Column(
                 Modifier.fillMaxWidth().align(Alignment.BottomCenter)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE605031A))))
@@ -235,6 +245,55 @@ fun PlayerScreen(state: AppState) {
                     if (!isLive) {
                         Pill("−10s", onClick = { exo.seekTo((exo.currentPosition - 10_000).coerceAtLeast(0)); overlayTick++ })
                         Pill("+10s", onClick = { exo.seekTo(exo.currentPosition + 10_000); overlayTick++ })
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/** Channel list on the left of the player: tap the screen, pick another channel. */
+@Composable
+private fun ChannelDrawer(state: AppState, onPick: (Int) -> Unit, onTouch: () -> Unit) {
+    val list = state.playList
+    val cur = state.playIndex
+    val ls = rememberLazyListState(initialFirstVisibleItemIndex = (cur - 3).coerceAtLeast(0))
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(cur) {
+        runCatching { ls.scrollToItem((cur - 3).coerceAtLeast(0)) }
+        delay(150)
+        runCatching { fr.requestFocus() }
+    }
+    LaunchedEffect(ls.isScrollInProgress) { if (ls.isScrollInProgress) onTouch() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = if (maxWidth > 700.dp) 380.dp else (maxWidth * 0.62f)
+        Column(
+            Modifier.padding(top = 96.dp, bottom = 120.dp, start = 12.dp)
+                .width(w).fillMaxHeight()
+                .background(Brush.horizontalGradient(listOf(Color(0xF0120836), Color(0xD9120836))), RoundedCornerShape(22.dp))
+                .padding(10.dp),
+        ) {
+            Text(state.s("live") + " · " + list.size, color = C.gold, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
+            LazyColumn(state = ls, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(list, key = { _, it -> it.key }) { i, ch ->
+                    val on = i == cur
+                    FocusCard(
+                        onClick = { onPick(i) },
+                        modifier = (if (on) Modifier.focusRequester(fr) else Modifier).fillMaxWidth().height(54.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        background = if (on) Brush.horizontalGradient(listOf(Color(0xFF5B3DF0), Color(0xFF7A5CFF))) else null,
+                        selected = on,
+                        focusScale = 1.03f,
+                    ) {
+                        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (ch.number > 0) ch.number.toString() else (i + 1).toString(), color = C.gold, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(44.dp))
+                            Box(Modifier.size(width = 46.dp, height = 30.dp), contentAlignment = Alignment.Center) {
+                                if (ch.logo.isNotBlank()) AsyncImage(model = ch.logo, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Text(ch.name, color = Color.White, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
