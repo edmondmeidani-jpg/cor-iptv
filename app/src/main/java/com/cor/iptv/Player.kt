@@ -45,6 +45,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import androidx.activity.compose.BackHandler
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -89,6 +96,40 @@ fun PlayerScreen(state: AppState) {
 
     LaunchedEffect(mediaKey) {
         ctrl.load(state, item, series, episode)
+    }
+
+    // Full screen: hide the system bars; on phones turn to landscape while watching.
+    DisposableEffect(Unit) {
+        val act = ctx as? Activity
+        val isTv = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_TELEVISION
+        val oldOrientation = act?.requestedOrientation
+        if (act != null) {
+            val c = WindowCompat.getInsetsController(act.window, act.window.decorView)
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(WindowInsetsCompat.Type.systemBars())
+            if (!isTv) act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        onDispose {
+            if (act != null) {
+                WindowCompat.getInsetsController(act.window, act.window.decorView).show(WindowInsetsCompat.Type.systemBars())
+                if (!isTv) act.requestedOrientation = oldOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+
+    // Back closes the overlay / channel list first.
+    BackHandler(enabled = overlay) { overlay = false; runCatching { focus.requestFocus() } }
+
+    // Typing a channel number with the remote.
+    var typed by remember { mutableStateOf("") }
+    LaunchedEffect(typed) {
+        if (typed.isNotEmpty()) {
+            delay(1_600)
+            val n = typed.toIntOrNull()
+            val idx = state.playList.indexOfFirst { it.number == n }
+            if (idx >= 0) state.playIndex = idx else state.toast = "#$typed · " + state.s("noResults")
+            typed = ""
+        }
     }
     LaunchedEffect(mediaKey) {
         if (item != null && isLive) {
@@ -145,7 +186,12 @@ fun PlayerScreen(state: AppState) {
                         return@onKeyEvent false
                     }
                 }
-                when (ev.key.nativeKeyCode) {
+                val code = ev.key.nativeKeyCode
+                if (isLive && code in AKeyEvent.KEYCODE_0..AKeyEvent.KEYCODE_9) {
+                    typed = (typed + (code - AKeyEvent.KEYCODE_0)).takeLast(4)
+                    return@onKeyEvent true
+                }
+                when (code) {
                     AKeyEvent.KEYCODE_DPAD_UP, AKeyEvent.KEYCODE_CHANNEL_UP, AKeyEvent.KEYCODE_PAGE_UP -> { step(1); true }
                     AKeyEvent.KEYCODE_DPAD_DOWN, AKeyEvent.KEYCODE_CHANNEL_DOWN, AKeyEvent.KEYCODE_PAGE_DOWN -> { step(-1); true }
                     AKeyEvent.KEYCODE_DPAD_CENTER, AKeyEvent.KEYCODE_ENTER, AKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
@@ -169,6 +215,13 @@ fun PlayerScreen(state: AppState) {
             },
     ) {
         StreamSurface(ctrl, Modifier.fillMaxSize())
+
+        if (typed.isNotEmpty()) {
+            Text(
+                typed, color = C.gold, fontSize = 54.sp, fontWeight = FontWeight.Black,
+                modifier = Modifier.align(Alignment.TopEnd).padding(24.dp).background(Color(0xCC0A061E), RoundedCornerShape(18.dp)).padding(horizontal = 22.dp, vertical = 6.dp),
+            )
+        }
 
         if (ctrl.failed) {
             Column(
