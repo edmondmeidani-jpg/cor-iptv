@@ -40,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.scale
@@ -99,27 +101,43 @@ fun Header(state: AppState, title: String? = null, showBack: Boolean = false) {
             delay(10_000)
         }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (showBack) {
-            Pill("‹", onClick = { state.back() })
-            Spacer(Modifier.width(12.dp))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val narrow = maxWidth < 700.dp
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = if (narrow) 14.dp else 24.dp, vertical = if (narrow) 8.dp else 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (showBack) {
+                Pill("‹", onClick = { state.back() })
+                Spacer(Modifier.width(10.dp))
+            }
+            Image(painterResource(R.drawable.logo), null, Modifier.size(if (narrow) 36.dp else 46.dp))
+            Spacer(Modifier.width(8.dp))
+            if (title == null || !narrow) {
+                Text("cor", color = Color(0xFFF0C48C), fontSize = if (narrow) 20.sp else 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                Text(" iptv", color = C.text, fontSize = if (narrow) 20.sp else 26.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+            }
+            if (title != null) {
+                Spacer(Modifier.width(if (narrow) 4.dp else 18.dp))
+                Text(title, color = C.text, fontSize = if (narrow) 19.sp else 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            FocusCard(onClick = { state.go(Screen.SEARCH) }, shape = RoundedCornerShape(50)) {
+                Text(
+                    if (narrow) "⌕" else "⌕  " + state.s("search"),
+                    color = C.text, fontSize = if (narrow) 22.sp else 20.sp, maxLines = 1, softWrap = false,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+            Spacer(Modifier.width(if (narrow) 10.dp else 18.dp))
+            if (!narrow) {
+                Text("📶", fontSize = 16.sp)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(clock, color = C.text, fontSize = if (narrow) 20.sp else 30.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
         }
-        Image(painterResource(R.drawable.logo), null, Modifier.size(46.dp))
-        Spacer(Modifier.width(10.dp))
-        Text("cor", color = Color(0xFFF0C48C), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-        Text(" iptv", color = C.text, fontSize = 26.sp, fontWeight = FontWeight.Medium)
-        if (title != null) {
-            Spacer(Modifier.width(18.dp))
-            Text(title, color = C.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        }
-        Spacer(Modifier.weight(1f))
-        FocusCard(onClick = { state.go(Screen.SEARCH) }, shape = RoundedCornerShape(50), background = Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))) {
-            Text("⌕  " + state.s("search"), color = C.text, fontSize = 20.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
-        }
-        Spacer(Modifier.width(18.dp))
-        Text("📶", fontSize = 16.sp)
-        Spacer(Modifier.width(8.dp))
-        Text(clock, color = C.text, fontSize = 30.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -278,7 +296,7 @@ fun HomeScreen(state: AppState) {
                 }
             }
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 12.dp),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 16.dp, horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
