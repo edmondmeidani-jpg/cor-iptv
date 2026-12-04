@@ -71,7 +71,7 @@ data class Episode(
 
 data class EpgEntry(val start: String, val title: String)
 
-data class AccountInfo(val expires: String = "", val status: String = "")
+data class AccountInfo(val expires: String = "", val status: String = "", val activeCons: String = "", val maxCons: String = "")
 
 object Json {
     fun portalsToString(list: List<Portal>): String = JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()

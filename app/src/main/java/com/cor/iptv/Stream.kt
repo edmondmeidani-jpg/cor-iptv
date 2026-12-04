@@ -12,6 +12,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -19,6 +20,18 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+
+/** Wraps a data source and drops the Icy-MetaData request header, which some IPTV servers reject. */
+@OptIn(UnstableApi::class)
+class NoIcyFactory(private val inner: DataSource.Factory) : DataSource.Factory {
+    override fun createDataSource(): DataSource {
+        val d = inner.createDataSource()
+        return object : DataSource by d {
+            override fun open(dataSpec: DataSpec): Long =
+                d.open(dataSpec.withRequestHeaders(dataSpec.httpRequestHeaders.filterKeys { !it.equals("Icy-MetaData", true) }))
+        }
+    }
+}
 
 data class StreamTry(val url: String, val mime: String?, val headers: Map<String, String>, val okhttp: Boolean)
 
@@ -127,7 +140,7 @@ class StreamController(ctx: Context) {
         }
         val b = MediaItem.Builder().setUri(c.url)
         if (c.mime != null) b.setMimeType(c.mime)
-        exo.setMediaSource(DefaultMediaSourceFactory(ds, extractors).createMediaSource(b.build()))
+        exo.setMediaSource(DefaultMediaSourceFactory(NoIcyFactory(ds), extractors).createMediaSource(b.build()))
         exo.prepare()
         exo.playWhenReady = true
     }

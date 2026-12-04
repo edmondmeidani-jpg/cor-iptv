@@ -52,13 +52,37 @@ class XtreamProvider(private val p: Portal) : Provider {
     private fun api(action: String = "", extra: String = "") =
         "$base/player_api.php?$auth" + (if (action.isNotEmpty()) "&action=$action" else "") + extra
 
+    /** Streaming host announced by the panel (often different from the API host behind Cloudflare). */
+    private var serverBases: List<String>? = null
+
     override suspend fun account(): AccountInfo {
         val o = JSONObject(Net.get(api()))
+        readServer(o)
         val ui = o.optJSONObject("user_info") ?: return AccountInfo()
         if (ui.optInt("auth", 1) == 0) throw IllegalStateException("auth")
         val exp = ui.optString("exp_date", "")
         val date = exp.toLongOrNull()?.let { Providers.fmtDate(it * 1000L) } ?: ""
-        return AccountInfo(date, ui.optString("status", ""))
+        return AccountInfo(date, ui.optString("status", ""), ui.optString("active_cons", ""), ui.optString("max_connections", ""))
+    }
+
+    private fun readServer(o: JSONObject) {
+        val si = o.optJSONObject("server_info") ?: run { serverBases = emptyList(); return }
+        val host = si.optString("url").trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
+        val out = ArrayList<String>()
+        if (host.isNotBlank()) {
+            val port = si.optString("port").trim()
+            val https = si.optString("https_port").trim()
+            val proto = si.optString("server_protocol", "http").trim().ifBlank { "http" }
+            if (proto == "https" && https.isNotBlank()) out += "https://$host:$https"
+            if (port.isNotBlank()) out += "http://$host:$port"
+            out += "http://$host"
+        }
+        serverBases = out.map { it.trimEnd('/') }.filter { it != base }.distinct()
+    }
+
+    private suspend fun bases(): List<String> {
+        if (serverBases == null) runCatching { readServer(JSONObject(Net.get(api()))) }
+        return listOf(base) + (serverBases ?: emptyList())
     }
 
     override suspend fun categories(section: Section): List<Category> {
@@ -120,14 +144,16 @@ class XtreamProvider(private val p: Portal) : Provider {
 
     private fun u() = Providers.enc(p.user) + "/" + Providers.enc(p.pass)
 
-    override suspend fun streamUrls(item: Item): List<String> = when (item.section) {
-        Section.LIVE -> listOf("$base/live/${u()}/${item.id}.ts", "$base/live/${u()}/${item.id}.m3u8", "$base/${u()}/${item.id}")
-        Section.MOVIES -> listOf("$base/movie/${u()}/${item.id}.${item.extension.ifBlank { "mp4" }}")
-        Section.SERIES -> emptyList()
+    override suspend fun streamUrls(item: Item): List<String> = bases().flatMap { b ->
+        when (item.section) {
+            Section.LIVE -> listOf("$b/live/${u()}/${item.id}.ts", "$b/live/${u()}/${item.id}.m3u8", "$b/${u()}/${item.id}")
+            Section.MOVIES -> listOf("$b/movie/${u()}/${item.id}.${item.extension.ifBlank { "mp4" }}")
+            Section.SERIES -> emptyList()
+        }
     }
 
     override suspend fun episodeUrls(series: Item, ep: Episode): List<String> =
-        listOf("$base/series/${u()}/${ep.id}.${ep.extension.ifBlank { "mp4" }}")
+        bases().map { b -> "$b/series/${u()}/${ep.id}.${ep.extension.ifBlank { "mp4" }}" }
 
     override suspend fun epg(item: Item): List<EpgEntry> {
         val o = JSONObject(Net.get(api("get_short_epg", "&stream_id=" + item.id + "&limit=5")))

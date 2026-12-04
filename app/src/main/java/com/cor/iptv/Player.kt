@@ -163,6 +163,11 @@ fun PlayerScreen(state: AppState) {
                 Title(state.s("errCh"), 20)
                 Dim(state.s("errChTxt"), 14, lines = 3)
                 if (ctrl.lastError.isNotBlank()) Dim(ctrl.lastError, 11, C.orange, lines = 3)
+                val acc = state.account
+                if (acc != null && acc.maxCons.isNotBlank()) {
+                    val full = (acc.activeCons.toIntOrNull() ?: 0) >= (acc.maxCons.toIntOrNull() ?: 99)
+                    Dim("👥 " + acc.activeCons.ifBlank { "0" } + " / " + acc.maxCons, 14, if (full) C.red else C.green)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Pill(state.s("retry"), onClick = { ctrl.retry() }, primary = true)
                     if (!isEpisode && state.playList.size > 1) Pill(state.s("nextCh"), onClick = { step(1) })
