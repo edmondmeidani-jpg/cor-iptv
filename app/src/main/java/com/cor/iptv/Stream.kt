@@ -53,7 +53,7 @@ object Recipes {
 @OptIn(UnstableApi::class)
 class StreamController(ctx: Context) {
     val exo: ExoPlayer = ExoPlayer.Builder(ctx)
-        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(8_000, 50_000, 700, 1_500).build())
+        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(6_000, 40_000, 500, 1_500).build())
         .build()
     private val extractors = DefaultExtractorsFactory().setTsExtractorFlags(
         DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
@@ -193,8 +193,8 @@ class StreamController(ctx: Context) {
                 .setUserAgent(ua)
                 .setDefaultRequestProperties(extra)
                 .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(8_000)
-                .setReadTimeoutMs(20_000)
+                .setConnectTimeoutMs(6_000)
+                .setReadTimeoutMs(12_000)
         }
         val b = MediaItem.Builder().setUri(c.url)
         if (c.mime != null) b.setMimeType(c.mime)

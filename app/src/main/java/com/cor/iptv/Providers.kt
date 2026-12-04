@@ -7,6 +7,7 @@ import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 interface Provider {
     suspend fun account(): AccountInfo
@@ -95,9 +96,27 @@ class XtreamProvider(private val p: Portal) : Provider {
         serverBases = out.map { it.trimEnd('/') }.filter { it != base }.distinct()
     }
 
-    private suspend fun bases(): List<String> {
-        if (serverBases == null) runCatching { readServer(JSONObject(Net.get(api()))) }
+    private val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    @Volatile private var basesLoading = false
+    @Volatile private var patternsLoading = false
+
+    /** The login address first; the server's other addresses are learned in the background, never before a channel starts. */
+    private fun bases(): List<String> {
+        if (serverBases == null && !basesLoading) {
+            basesLoading = true
+            bg.launch { runCatching { readServer(JSONObject(Net.get(api()))) }; basesLoading = false }
+        }
         return listOf(base) + (serverBases ?: emptyList())
+    }
+
+    /** Address patterns from the provider's own list: fetched once in the background, used as extra fallbacks. */
+    private fun cachedPatterns(): List<String> {
+        m3uPatterns?.let { return it }
+        if (!patternsLoading) {
+            patternsLoading = true
+            bg.launch { runCatching { m3uPatterns() }; patternsLoading = false }
+        }
+        return emptyList()
     }
 
     /** Stream address patterns taken from the provider's own M3U list (get.php). */
@@ -190,8 +209,9 @@ class XtreamProvider(private val p: Portal) : Provider {
                 Section.SERIES -> emptyList()
             }
         }
-        val fromList = if (item.section == Section.LIVE) m3uPatterns().map { it.replace("{id}", item.id) } else emptyList()
-        return (fromList + direct).distinct()
+        // Direct addresses first (they start at once); the provider-list patterns are only extra fallbacks.
+        val fromList = if (item.section == Section.LIVE) cachedPatterns().map { it.replace("{id}", item.id) } else emptyList()
+        return (direct + fromList).distinct()
     }
 
     override suspend fun episodeUrls(series: Item, ep: Episode): List<String> =
