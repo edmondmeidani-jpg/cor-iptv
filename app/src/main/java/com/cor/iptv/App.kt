@@ -411,8 +411,9 @@ fun GlossPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
             Box(Modifier.fillMaxWidth().height(if (big) 26.dp else 20.dp).background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF))), RoundedCornerShape(50)))
             Box(Modifier.fillMaxWidth(0.7f).height(2.dp).align(Alignment.BottomCenter).padding(bottom = 0.dp)
                 .background(Brush.horizontalGradient(listOf(Color(0x00F2C887), Color(0xFFF2C887), Color(0x00F2C887)))))
-            Text(text, color = C.text, fontSize = if (big) 28.sp else 18.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = 12.dp),
+            Text(text, color = C.text, fontSize = if (big) 28.sp else 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = if (big) 12.dp else 2.dp),
                 style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 2f), 4f)))
         }
     }

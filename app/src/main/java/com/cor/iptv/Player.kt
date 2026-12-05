@@ -302,7 +302,8 @@ fun PlayerScreen(state: AppState) {
                         epg.take(6).forEachIndexed { i, e -> EpgLine(e.start + " - " + e.title, i == 0) }
                     }
                 }
-                // bottom glass bar
+                // bottom glass bar (hidden while the error card with its own buttons is shown)
+                if (!ctrl.failed) {
                 val shape = RoundedCornerShape(if (big) 34.dp else 22.dp)
                 Row(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -314,7 +315,7 @@ fun PlayerScreen(state: AppState) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
-                        Modifier.size(if (big) 140.dp else 74.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C2452)).border(2.dp, C.rim, RoundedCornerShape(18.dp)),
+                        Modifier.size(if (big) 140.dp else 56.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C2452)).border(2.dp, C.rim, RoundedCornerShape(18.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         val logo = item?.logo ?: series?.logo
@@ -342,16 +343,17 @@ fun PlayerScreen(state: AppState) {
                         }
                         Row(Modifier.fillMaxWidth().padding(top = if (big) 8.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(if (big) 18.dp else 6.dp)) {
                             val mod = Modifier.weight(1f)
-                            if (isLive || isEpisode) GlossPill(if (isLive) "CH -" else "⏮", { step(-1) }, mod, big = big)
+                            if (isLive || isEpisode) GlossPill(if (isLive) "CH−" else "⏮", { step(-1) }, mod, big = big)
                             if (!isLive) GlossPill("−10s", { exo.seekTo((exo.currentPosition - 10_000).coerceAtLeast(0)); overlayTick++ }, mod, big = big)
-                            GlossPill(if (ctrl.playing) "⏸ Pause" else "▶ Play", { togglePlay() }, Modifier.weight(1.1f), big = big)
+                            GlossPill(if (big) (if (ctrl.playing) "⏸ Pause" else "▶ Play") else (if (ctrl.playing) "⏸" else "▶"), { togglePlay() }, Modifier.weight(1.1f), big = big)
                             if (!isLive) GlossPill("+10s", { exo.seekTo(exo.currentPosition + 10_000); overlayTick++ }, mod, big = big)
-                            if (isLive || isEpisode) GlossPill(if (isLive) "CH +" else "⏭", { step(1) }, mod, big = big)
+                            if (isLive || isEpisode) GlossPill(if (isLive) "CH+" else "⏭", { step(1) }, mod, big = big)
                             GlossPill(if (big) state.s("audioSubs") else "A/T", { tracks = true; overlayTick++ }, Modifier.weight(if (big) 1.6f else 1f), big = big)
                             if (isLive) GlossPill("EPG", { showEpg = !showEpg; overlayTick++ }, mod, big = big)
                             GlossPill(if (big) "⛶ " + state.s("fullScreen") else "⛶", { ctrl.zoom = !ctrl.zoom; overlayTick++ }, Modifier.weight(if (big) 1.5f else 1f), big = big, gold = ctrl.zoom)
                         }
                     }
+                }
                 }
             }
         }

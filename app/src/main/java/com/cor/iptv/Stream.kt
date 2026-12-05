@@ -20,6 +20,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /** Wraps a data source and drops the Icy-MetaData request header, which some IPTV servers reject. */
 @OptIn(UnstableApi::class)
@@ -35,7 +37,7 @@ class NoIcyFactory(private val inner: DataSource.Factory) : DataSource.Factory {
 
 data class StreamTry(val url: String, val mime: String?, val headers: Map<String, String>, val okhttp: Boolean, val urlIndex: Int = 0) {
     /** Describes "how" the stream was opened, without the channel itself. */
-    val recipe: String get() = "v2|" + urlIndex.toString() + "|" + (mime ?: "") + "|" + (headers["User-Agent"] ?: "") + "|" + okhttp
+    val recipe: String get() = urlIndex.toString() + "|" + (mime ?: "") + "|" + (headers["User-Agent"] ?: "") + "|" + okhttp
 }
 
 /** Remembers, per portal, which way of opening streams worked last, so the next channel starts at once. */
@@ -66,6 +68,10 @@ class StreamController(ctx: Context) {
         .setRenderersFactory(androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true))
         .build()
     private val appCtx = ctx.applicationContext
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    /** MAC portals give a one-time link per connection: fetch a fresh one before every new try. */
+    private var refresher: (suspend () -> List<String>)? = null
+    private var loadGen = 0
     private val extractors = DefaultExtractorsFactory().setTsExtractorFlags(
         // Only start drawing at a real keyframe: no grey / smeared ghost pictures after a channel change or a reconnect.
         DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
@@ -98,11 +104,11 @@ class StreamController(ctx: Context) {
                 if (readyOnce && stuck > 12_000) {
                     // was playing, now frozen: reconnect to the same address
                     bufferingSince = now
-                    start(attempt, keepReady = true)
+                    startFresh(attempt, keepReady = true)
                 } else if (!readyOnce && stuck > 15_000) {
                     // never started: try the next way of opening it
                     bufferingSince = now
-                    start(attempt + 1)
+                    startFresh(attempt + 1)
                 }
             }
             main.postDelayed(this, 2_000)
@@ -119,7 +125,7 @@ class StreamController(ctx: Context) {
                     if (released || candidates.isEmpty()) return@post
                     if (failed || exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_BUFFERING) {
                         failed = false
-                        start(if (readyOnce) attempt else 0, keepReady = readyOnce)
+                        startFresh(if (readyOnce) attempt else 0, keepReady = readyOnce)
                     }
                 }
             }
@@ -160,7 +166,7 @@ class StreamController(ctx: Context) {
                     reconnects++
                     buffering = true
                     val next = if (reconnects % 4 == 0 && candidates.size > 1) (attempt + 1) % candidates.size else attempt
-                    main.postDelayed({ if (!released) start(next, keepReady = true) }, minOf(800L * reconnects, 5_000L))
+                    main.postDelayed({ if (!released) startFresh(next, keepReady = true) }, minOf(800L * reconnects, 5_000L))
                     return
                 }
                 val cause = error.cause?.message?.take(120) ?: ""
@@ -171,7 +177,7 @@ class StreamController(ctx: Context) {
                     val kind = c.url.substringAfterLast('.').take(4).let { if (it.length <= 4 && !it.contains('/')) it else "" }
                     log = (log + "$host ${if (kind.isNotEmpty()) ".$kind " else ""}→ $code").takeLast(12)
                 }
-                start(attempt + 1)
+                startFresh(attempt + 1)
             }
         })
     }
@@ -207,6 +213,14 @@ class StreamController(ctx: Context) {
         }
         val h = p.playHeaders()
         val isMac = state.activePortal?.kind == PortalKind.MAC
+        loadGen++
+        refresher = if (isMac) ({
+            when {
+                episode != null && series != null -> p.episodeUrls(series, episode)
+                item != null -> p.streamUrls(item)
+                else -> emptyList()
+            }
+        }) else null
         val list = ArrayList<StreamTry>()
         urls.forEachIndexed { i, u -> list += StreamTry(u, null, h, okhttp = false, urlIndex = i) }
         if (!isMac) urls.forEachIndexed { i, u -> Net.ALT_PLAYER_UAS.forEach { ua -> list += StreamTry(u, null, mapOf("User-Agent" to ua), okhttp = false, urlIndex = i) } }
@@ -227,7 +241,21 @@ class StreamController(ctx: Context) {
     fun retry() {
         if (candidates.isEmpty()) return
         failed = false
-        start(0)
+        startFresh(0)
+    }
+
+    /** Like start(), but for MAC portals first asks the portal for a new one-time link. */
+    private fun startFresh(i: Int, keepReady: Boolean = false) {
+        val r = refresher
+        if (r == null || i >= candidates.size) { start(i, keepReady); return }
+        val gen = loadGen
+        buffering = true
+        scope.launch {
+            val fresh = try { r() } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null }
+            if (released || gen != loadGen) return@launch
+            if (!fresh.isNullOrEmpty()) candidates = candidates.map { c -> fresh.getOrNull(c.urlIndex)?.let { c.copy(url = it) } ?: c }
+            start(i, keepReady)
+        }
     }
 
     private fun start(i: Int, keepReady: Boolean = false) {
@@ -252,8 +280,8 @@ class StreamController(ctx: Context) {
                 .setUserAgent(ua)
                 .setDefaultRequestProperties(extra)
                 .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(6_000)
-                .setReadTimeoutMs(12_000)
+                .setConnectTimeoutMs(8_000)
+                .setReadTimeoutMs(15_000)
         }
         val b = MediaItem.Builder().setUri(c.url)
         if (c.mime != null) b.setMimeType(c.mime)
@@ -264,6 +292,7 @@ class StreamController(ctx: Context) {
 
     fun release() {
         released = true
+        scope.cancel()
         main.removeCallbacksAndMessages(null)
         if (android.os.Build.VERSION.SDK_INT >= 24) {
             (netCallback as? android.net.ConnectivityManager.NetworkCallback)?.let { cb ->
