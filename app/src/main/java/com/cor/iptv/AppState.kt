@@ -39,6 +39,10 @@ class AppState(val store: Store) {
     var dataVersion by mutableStateOf(0)
 
     private var providerCache: Pair<Long, Provider>? = null
+    /** One player for the whole app: the live preview and the full screen share it, so switching is instant. */
+    private var sharedPlayer: StreamController? = null
+    fun player(ctx: android.content.Context): StreamController =
+        sharedPlayer?.takeIf { !it.isReleased } ?: StreamController(ctx.applicationContext, store).also { sharedPlayer = it }
 
     fun s(key: String) = I18n.t(lang.ifBlank { "en" }, key)
 

@@ -507,11 +507,14 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
         return
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var preview by remember(list) { mutableIntStateOf(0) }
+    val ctrl = remember { state.player(ctx) }
+    // start on the channel that is already playing (coming back from full screen), else the first one
+    val startIdx = remember(list) { list.indexOfFirst { it.key == ctrl.currentKey }.coerceAtLeast(0) }
+    var preview by remember(list) { mutableIntStateOf(startIdx) }
     // The preview follows the remote: stop on a channel for a moment and it plays on the right.
-    var focusedIdx by remember(list) { mutableIntStateOf(0) }
-    val ctrl = remember { StreamController(ctx, state.store) }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { ctrl.release() } }
+    var focusedIdx by remember(list) { mutableIntStateOf(startIdx) }
+    // opening full screen keeps the same player running (instant); leaving to anywhere else stops it
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { if (state.screen != Screen.PLAYER) ctrl.stopAll() } }
     // While you scroll, the preview pauses (no video decoding behind the list = smooth scrolling); it plays again when you stop.
     var paused by remember(list) { mutableStateOf(false) }
     LaunchedEffect(focusedIdx) {
@@ -543,7 +546,7 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
                 FocusCard(
                     // OK = full screen at once; hold OK = add / remove from favourites.
                     // close the preview's connection first: many portals allow one stream at a time
-                    onClick = { ctrl.exo.stop(); ctrl.exo.clearMediaItems(); state.play(list, i) },
+                    onClick = { state.play(list, i) },
                     onLongClick = { state.toggleFav(ch); state.toast = if (state.isFav(ch)) "★ " + state.s("addFav") else state.s("removeFav") },
                     modifier = Modifier.weight(1f).fillMaxHeight().onFocusChanged { if (it.isFocused) focusedIdx = i },
                     shape = RoundedCornerShape(14.dp),

@@ -90,11 +90,12 @@ fun PlayerScreen(state: AppState) {
     }
     val mediaKey = item?.key ?: ("EP:" + (episode?.id ?: ""))
 
-    val ctrl = remember { StreamController(ctx, state.store) }
+    val ctrl = remember { state.player(ctx) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     DisposableEffect(Unit) {
         Pip.playerOn = true
-        onDispose { Pip.playerOn = false; ctrl.release() }
+        // back to the live list: the same channel keeps playing in its preview; anywhere else: stop it
+        onDispose { Pip.playerOn = false; if (state.screen != Screen.LIVE) ctrl.stopAll() }
     }
     // Leaving the app (not into picture-in-picture): pause; coming back: play again.
     val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle

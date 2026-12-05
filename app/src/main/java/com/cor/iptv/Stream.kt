@@ -526,8 +526,31 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         })
     }
 
+    /** Key of what is playing now (channel or episode); "" when stopped. */
+    var currentKey = ""
+        private set
+    val isReleased: Boolean get() = released
+
+    /** Stop and forget the current stream, keep the player itself for the next one (no rebuild). */
+    fun stopAll() {
+        currentKey = ""
+        candidates = emptyList()
+        failed = false
+        exo.stop()
+        exo.clearMediaItems()
+    }
+
     suspend fun load(state: AppState, item: Item?, series: Item?, episode: Episode?) {
         if (released) return
+        // Same channel already playing (e.g. the preview -> full screen, or back to the list): keep it, no reconnect.
+        val key = episode?.let { "EP:" + it.id } ?: item?.key.orEmpty()
+        if (key.isNotEmpty() && key == currentKey && !failed && candidates.isNotEmpty() &&
+            (exo.playbackState == Player.STATE_READY || exo.playbackState == Player.STATE_BUFFERING)) {
+            exo.playWhenReady = true
+            Diag.log("Same stream kept (no reconnect): " + (item?.name ?: ""))
+            return
+        }
+        currentKey = key
         freezes = 0
         endedSince = 0L
         prepared = false
@@ -641,8 +664,8 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                 .setUserAgent(ua)
                 .setDefaultRequestProperties(extra)
                 .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(8_000)
-                .setReadTimeoutMs(15_000)
+                .setConnectTimeoutMs(5_000)
+                .setReadTimeoutMs(10_000)
         }
         val b = MediaItem.Builder().setUri(c.url)
         if (c.mime != null) b.setMimeType(c.mime)
@@ -679,7 +702,9 @@ fun StreamSurface(ctrl: StreamController, modifier: androidx.compose.ui.Modifier
                     setFocusable(false)
                 }
             },
+            onRelease = { v -> v.player = null },
             update = { v ->
+                if (v.player !== ctrl.exo) v.player = ctrl.exo
                 v.resizeMode = when (ctrl.aspect) {
                     1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     2, 3, 4 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
