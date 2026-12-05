@@ -4,7 +4,7 @@ package com.cor.iptv
 object I18n {
     val langs = listOf("en", "sq", "fr", "de", "it", "tr", "es", "pt", "nl", "el", "mk", "hr")
     private val data: Map<String, Map<String, String>> = mapOf(
-        "sq" to mapOf("playerOpts" to "Opsionet e player-it", "resolution" to "Rezolucioni", "oneQuality" to "Ky stream ka vetëm një cilësi", "aspect" to "Raporti i pamjes", "audioDelay" to "Vonesa e zërit", "subDelay" to "Vonesa e titrave", "more" to "Të tjera", "extAsk" to "Pyet çdo herë", "aFit" to "Përshtat", "aStretch" to "Tërhiq", "extMissing" to "Ky player nuk është i instaluar – po luan këtu", "bufSmall" to "I vogël (nis shpejt)", "bufNormal" to "Normal", "bufLarge" to "I madh (më stabil)", "extInternal" to "I brendshëm", "reconnect" to "Rilidhje automatike", "notSupported" to "Nuk mbështetet", "extPlayer" to "Player i jashtëm", "audioLang" to "Gjuha e zërit", 
+        "sq" to mapOf("network" to "Rrjeti", "droppedFrames" to "Frame të humbura", "stalls" to "Ndalesa", "errors" to "Gabime", "playerOpts" to "Opsionet e player-it", "resolution" to "Rezolucioni", "oneQuality" to "Ky stream ka vetëm një cilësi", "aspect" to "Raporti i pamjes", "audioDelay" to "Vonesa e zërit", "subDelay" to "Vonesa e titrave", "more" to "Të tjera", "extAsk" to "Pyet çdo herë", "aFit" to "Përshtat", "aStretch" to "Tërhiq", "extMissing" to "Ky player nuk është i instaluar – po luan këtu", "bufSmall" to "I vogël (nis shpejt)", "bufNormal" to "Normal", "bufLarge" to "I madh (më stabil)", "extInternal" to "I brendshëm", "reconnect" to "Rilidhje automatike", "notSupported" to "Nuk mbështetet", "extPlayer" to "Player i jashtëm", "audioLang" to "Gjuha e zërit", 
             "name" to "Shqip",
             "live" to "Live TV",
             "movies" to "Filma",
@@ -107,7 +107,7 @@ object I18n {
             "qrWait" to "Duke pritur telefonin…",
             "qrTitleTv" to "Shto portal me telefon"
         ),
-        "en" to mapOf("playerOpts" to "Player options", "resolution" to "Resolution", "oneQuality" to "This stream has one quality only", "aspect" to "Aspect ratio", "audioDelay" to "Audio delay", "subDelay" to "Subtitle delay", "more" to "More", "extAsk" to "Ask every time", "aFit" to "Fit", "aStretch" to "Stretch", "extMissing" to "That player is not installed – playing here", "bufSmall" to "Small (fast start)", "bufNormal" to "Normal", "bufLarge" to "Large (most stable)", "extInternal" to "Built-in", "reconnect" to "Auto reconnect", "notSupported" to "Not supported", "extPlayer" to "External player", "audioLang" to "Audio language", 
+        "en" to mapOf("network" to "Network", "droppedFrames" to "Dropped frames", "stalls" to "Stalls", "errors" to "Errors", "playerOpts" to "Player options", "resolution" to "Resolution", "oneQuality" to "This stream has one quality only", "aspect" to "Aspect ratio", "audioDelay" to "Audio delay", "subDelay" to "Subtitle delay", "more" to "More", "extAsk" to "Ask every time", "aFit" to "Fit", "aStretch" to "Stretch", "extMissing" to "That player is not installed – playing here", "bufSmall" to "Small (fast start)", "bufNormal" to "Normal", "bufLarge" to "Large (most stable)", "extInternal" to "Built-in", "reconnect" to "Auto reconnect", "notSupported" to "Not supported", "extPlayer" to "External player", "audioLang" to "Audio language", 
             "name" to "English",
             "live" to "Live TV",
             "movies" to "Movies",
@@ -210,7 +210,7 @@ object I18n {
             "qrWait" to "Waiting for your phone…",
             "qrTitleTv" to "Add a portal with your phone"
         ),
-        "fr" to mapOf("playerOpts" to "Options du lecteur", "resolution" to "Résolution", "oneQuality" to "Ce flux n'a qu'une qualité", "aspect" to "Format d'image", "audioDelay" to "Décalage audio", "subDelay" to "Décalage des sous-titres", "more" to "Plus", "extAsk" to "Demander à chaque fois", "aFit" to "Ajuster", "aStretch" to "Étirer", "extMissing" to "Ce lecteur n'est pas installé – lecture ici", "bufSmall" to "Petit (démarrage rapide)", "bufNormal" to "Normal", "bufLarge" to "Grand (plus stable)", "extInternal" to "Intégré", "reconnect" to "Reconnexion auto", "notSupported" to "Non pris en charge", "extPlayer" to "Lecteur externe", "audioLang" to "Langue audio", 
+        "fr" to mapOf("network" to "Réseau", "droppedFrames" to "Images perdues", "stalls" to "Coupures", "errors" to "Erreurs", "playerOpts" to "Options du lecteur", "resolution" to "Résolution", "oneQuality" to "Ce flux n'a qu'une qualité", "aspect" to "Format d'image", "audioDelay" to "Décalage audio", "subDelay" to "Décalage des sous-titres", "more" to "Plus", "extAsk" to "Demander à chaque fois", "aFit" to "Ajuster", "aStretch" to "Étirer", "extMissing" to "Ce lecteur n'est pas installé – lecture ici", "bufSmall" to "Petit (démarrage rapide)", "bufNormal" to "Normal", "bufLarge" to "Grand (plus stable)", "extInternal" to "Intégré", "reconnect" to "Reconnexion auto", "notSupported" to "Non pris en charge", "extPlayer" to "Lecteur externe", "audioLang" to "Langue audio", 
             "name" to "Français",
             "live" to "TV en direct",
             "movies" to "Films",

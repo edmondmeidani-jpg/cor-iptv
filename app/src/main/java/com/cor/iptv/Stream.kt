@@ -61,18 +61,24 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     @Volatile var subDelayMs: Int = store?.subDelay ?: 0
     var aspect by mutableStateOf(store?.aspect ?: 0)
 
-    // Start fast (0.5 s), then keep a buffer that depends on the "Buffer" option; after a stall, refill before playing again.
-    private val bufferMs = when (store?.buffer ?: 1) {
+    /** COR SMART STABILITY ENGINE: network, buffer, memory, decoder and error watcher. */
+    val engine = SmartEngine(ctx.applicationContext)
+    private val bufMode = store?.buffer ?: 3
+
+    // Start fast (0.5 s), then keep a buffer that depends on the "Buffer" option (Smart = chosen by the engine).
+    private val smartProfile = if (bufMode == 3) engine.profile() else null
+    private val bufferMs = when (bufMode) {
         0 -> intArrayOf(5_000, 20_000, 500, 1_500)
         2 -> intArrayOf(30_000, 120_000, 1_000, 5_000)
-        else -> intArrayOf(15_000, 60_000, 500, 3_000)
+        1 -> intArrayOf(15_000, 60_000, 500, 3_000)
+        else -> intArrayOf(smartProfile!!.minMs, smartProfile.maxMs, smartProfile.startMs, smartProfile.afterStallMs)
     }
     val exo: ExoPlayer = ExoPlayer.Builder(ctx)
         .setLoadControl(
             DefaultLoadControl.Builder()
                 .setBufferDurationsMs(bufferMs[0], bufferMs[1], bufferMs[2], bufferMs[3])
                 .setPrioritizeTimeOverSizeThresholds(true)
-                .setTargetBufferBytes(if ((store?.buffer ?: 1) == 2) 128 * 1024 * 1024 else 64 * 1024 * 1024)
+                .setTargetBufferBytes(smartProfile?.bytes ?: if (bufMode == 2) 128 * 1024 * 1024 else 64 * 1024 * 1024)
                 .build()
         )
         .setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK)
@@ -84,6 +90,33 @@ class StreamController(ctx: Context, private val store: Store? = null) {
 
     init {
         applyTrackPrefs()
+        exo.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onBandwidthEstimate(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, totalLoadTimeMs: Int, totalBytesLoaded: Long, bitrateEstimate: Long) {
+                engine.bandwidthKbps = bitrateEstimate / 1000
+            }
+            override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                if (bufMode != 3) { engine.dropped += droppedFrames; return }
+                val cap = engine.onDropped(droppedFrames, exo.videoFormat?.height ?: 0)
+                if (cap > 0) capQuality(cap)
+            }
+            override fun onVideoDecoderInitialized(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+                engine.decoder = decoderName
+            }
+        })
+    }
+
+    /** Lower the highest allowed picture height (adaptive streams switch down by themselves). */
+    private fun capQuality(h: Int) {
+        val w = when (h) { 1080 -> 1920; 720 -> 1280; else -> 854 }
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setMaxVideoSize(w, h).build()
+    }
+
+    /** Fresh readings for the status panel. */
+    fun refreshStats() {
+        engine.bufferMs = (exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0L)
+        engine.readMemory()
+        engine.readNetwork()
+    }
         if (store?.afr == true) exo.videoChangeFrameRateStrategy = androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
         else exo.videoChangeFrameRateStrategy = androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
     }
@@ -178,6 +211,10 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(st: Int) {
                 buffering = st == Player.STATE_BUFFERING || (st == Player.STATE_IDLE && !failed)
+                if (st == Player.STATE_BUFFERING && readyOnce && bufferingSince == 0L && bufMode == 3) {
+                    val cap = engine.onStall(exo.videoFormat?.height ?: 0)
+                    if (cap > 0) capQuality(cap)
+                }
                 bufferingSince = if (st == Player.STATE_BUFFERING) (if (bufferingSince == 0L) android.os.SystemClock.elapsedRealtime() else bufferingSince) else 0L
                 if (st == Player.STATE_READY) {
                     failed = false
@@ -193,6 +230,15 @@ class StreamController(ctx: Context, private val store: Store? = null) {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (released) return
+                engine.errors++
+                // The picture is too big for this TV's decoder: drop to 1080p and try again.
+                if (error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES && engine.capHeight == 0) {
+                    engine.capHeight = 1080
+                    engine.lastAction = "4K → 1080p (decoder)"
+                    capQuality(1080)
+                    startFresh(attempt, keepReady = readyOnce)
+                    return
+                }
                 // Live HLS fell behind: jump back to the live edge.
                 if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
                     exo.seekToDefaultPosition()
@@ -203,6 +249,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                 // every 4th failure try the next way of opening it (and wrap around).
                 if (readyOnce && autoReconnect) {
                     reconnects++
+                    engine.reconnects++
                     buffering = true
                     val next = if (reconnects % 4 == 0 && candidates.size > 1) (attempt + 1) % candidates.size else attempt
                     main.postDelayed({ if (!released) startFresh(next, keepReady = true) }, minOf(800L * reconnects, 5_000L))

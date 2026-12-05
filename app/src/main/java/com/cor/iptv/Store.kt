@@ -52,8 +52,8 @@ class Store(context: Context) {
     var afr: Boolean get() = b("afr", false); set(v) = p.edit().putBoolean("afr", v).apply()
     /** 0 fit, 1 zoom, 2 stretch, 3 16:9, 4 4:3 */
     var aspect: Int get() = i("aspect", 0); set(v) = p.edit().putInt("aspect", v).apply()
-    /** 0 small, 1 normal, 2 large */
-    var buffer: Int get() = i("buffer", 1); set(v) = p.edit().putInt("buffer", v).apply()
+    /** 0 small, 1 normal, 2 large, 3 smart (automatic, default) */
+    var buffer: Int get() = i("buffer2", 3); set(v) = p.edit().putInt("buffer2", v).apply()
     var autoReconnect: Boolean get() = b("reconnect", true); set(v) = p.edit().putBoolean("reconnect", v).apply()
     var audioDelay: Int get() = i("aDelay", 0); set(v) = p.edit().putInt("aDelay", v).apply()
     var subDelay: Int get() = i("sDelay", 0); set(v) = p.edit().putInt("sDelay", v).apply()

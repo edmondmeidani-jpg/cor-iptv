@@ -70,7 +70,7 @@ fun SettingsScreen(state: AppState) {
             val st = state.store
             fun onOff(b: Boolean) = if (b) state.s("on") else state.s("off")
             val resNames = mapOf(0 to "Auto", 2160 to "4K · 2160p", 1080 to "1080p", 720 to "720p", 480 to "480p")
-            val bufNames = listOf(state.s("bufSmall"), state.s("bufNormal"), state.s("bufLarge"))
+            val bufNames = listOf(state.s("bufSmall"), state.s("bufNormal"), state.s("bufLarge"), "Smart (auto)")
             val extNames = mapOf("" to state.s("extInternal"), "vlc" to "VLC", "mx" to "MX Player", "ask" to state.s("extAsk"))
             val aSteps = listOf(0, 100, 200, 300, 500, -100, -200, -300, -500)
             val sSteps = listOf(0, 250, 500, 1000, 2000, 3000, 5000)
@@ -81,7 +81,7 @@ fun SettingsScreen(state: AppState) {
                 },
                 Tile("Auto Frame Rate", onOff(st.afr), valueColor = if (st.afr) C.green else C.dim) { st.afr = !st.afr; v++ },
                 Tile(state.s("aspect"), aspectNames(state)[st.aspect.coerceIn(0, 4)], wide = true) { st.aspect = (st.aspect + 1) % 5; v++ },
-                Tile("Buffer", bufNames[st.buffer.coerceIn(0, 2)]) { st.buffer = (st.buffer + 1) % 3; v++ },
+                Tile("Buffer", bufNames[st.buffer.coerceIn(0, 3)], valueColor = if (st.buffer == 3) C.green else null) { st.buffer = (st.buffer + 1) % 4; v++ },
                 Tile(state.s("reconnect"), onOff(st.autoReconnect), wide = true, valueColor = if (st.autoReconnect) C.green else C.dim) { st.autoReconnect = !st.autoReconnect; v++ },
                 Tile("Picture in Picture", if (pipOk) onOff(st.pipAuto) else state.s("notSupported"), valueColor = if (pipOk && st.pipAuto) C.green else C.dim) { if (pipOk) { st.pipAuto = !st.pipAuto; v++ } },
                 Tile(state.s("audioDelay"), (if (st.audioDelay > 0) "+" else "") + st.audioDelay + " ms", wide = true) {
@@ -117,7 +117,7 @@ fun SettingsScreen(state: AppState) {
             Tile(state.s("changePin"), "••••") { state.requirePin { newPin = true } },
         )
         else -> listOf(
-            Tile("Cor IPTV Premium", state.s("version") + " 1.6.0", wide = true),
+            Tile("Cor IPTV Premium", state.s("version") + " 1.6.1", wide = true),
             Tile(state.s("about"), "ⓘ") { info = state.s("about") to state.s("aboutTxt") },
             Tile(state.s("privacy"), "ⓘ", wide = true) { info = state.s("privacy") to state.s("privacyTxt") },
             Tile(state.s("exit"), "⏻", valueColor = Color(0xFFFF8A96)) { state.exitAsk = true },

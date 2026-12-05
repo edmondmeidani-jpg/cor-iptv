@@ -579,6 +579,9 @@ private fun PlayerOptions(state: AppState, ctrl: StreamController, onExternal: (
                         Pill("0", onClick = { sDelay = 0; ctrl.subDelayMs = 0; state.store.subDelay = 0 })
                     }
                 }
+                // COR SMART STABILITY ENGINE status
+                item { OptTitle("COR SMART STABILITY ENGINE") }
+                item { SmartPanel(state, ctrl) }
                 // PiP + external
                 item { OptTitle(state.s("more")) }
                 item {
@@ -593,6 +596,25 @@ private fun PlayerOptions(state: AppState, ctrl: StreamController, onExternal: (
             }
             Pill(state.s("ok"), onClick = onDismiss, primary = true)
         }
+    }
+}
+
+@Composable
+private fun SmartPanel(state: AppState, ctrl: StreamController) {
+    val e = ctrl.engine
+    LaunchedEffect(Unit) { while (true) { ctrl.refreshStats(); kotlinx.coroutines.delay(1_000) } }
+    val mode = if (state.store.buffer == 3) "Smart (auto)" else "Manual"
+    val lines = listOf(
+        "🌐 " + state.s("network") + ": " + e.network + (if (e.bandwidthKbps > 0) " · " + "%.1f".format(e.bandwidthKbps / 1000f) + " Mb/s" else ""),
+        "⏱ Buffer: " + "%.1f".format(e.bufferMs / 1000f) + " s · " + mode,
+        "🧠 RAM: " + e.ramFreeMb + " / " + e.ramTotalMb + " MB",
+        "🎞 " + state.s("decoder") + ": " + e.decoder,
+        "📉 " + state.s("droppedFrames") + ": " + e.dropped + " · " + state.s("stalls") + ": " + e.rebuffers,
+        "🔁 " + state.s("reconnect") + ": " + e.reconnects + " · " + state.s("errors") + ": " + e.errors,
+        "🎚 " + state.s("resolution") + ": " + (ctrl.exo.videoFormat?.height?.let { "${it}p" } ?: "—") + (if (e.capHeight > 0) " (max ${e.capHeight}p)" else ""),
+    ) + (if (e.lastAction.isNotBlank()) listOf("⚡ " + e.lastAction) else emptyList())
+    Column(Modifier.fillMaxWidth().background(Color(0x33000000), RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        lines.forEach { Text(it, color = C.text, fontSize = 15.sp) }
     }
 }
 
