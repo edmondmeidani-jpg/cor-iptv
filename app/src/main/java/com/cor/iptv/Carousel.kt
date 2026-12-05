@@ -59,14 +59,22 @@ import kotlin.math.min
 import kotlin.math.sign
 
 /** One card of the colourful main menu. */
-class MenuCard(val title: String, val sub: String, val icon: PIcon?, val image: Int, val a: Color, val b: Color, val go: () -> Unit)
+class MenuCard(val title: String, val sub: String, val icon: PIcon?, val image: Int, val a: Color, val b: Color, val pics: List<String> = emptyList(), val posters: Boolean = true, val go: () -> Unit)
+
+/** Pictures for a card: channel logos for Live TV, real posters for films and series. */
+fun cardPics(state: AppState, sec: Section): List<String> {
+    val list = state.items[sec.name + "|" + ALL]?.takeIf { it.isNotEmpty() }
+        ?: state.items.entries.firstOrNull { it.key.startsWith(sec.name + "|") && it.value.isNotEmpty() }?.value
+        ?: return emptyList()
+    return list.asSequence().map { it.logo }.filter { it.isNotBlank() }.distinct().take(12).toList()
+}
 
 fun menuCards(state: AppState, count: (Section, String) -> String): List<MenuCard> = listOf(
     MenuCard(state.s("search").uppercase(), "", null, R.drawable.card_search, Color(0xFF2EC4FF), Color(0xFF1B5BD6)) { state.go(Screen.SEARCH) },
     MenuCard(state.s("replay").uppercase(), "", PIcon.REPLAY, R.drawable.card_replay, Color(0xFF2FE0B8), Color(0xFF0E8A8A)) { state.go(Screen.LIVE) },
-    MenuCard(state.s("live").uppercase(), count(Section.LIVE, state.s("channels")), PIcon.TV, R.drawable.card_tv, Color(0xFF4F8BFF), Color(0xFF3A2FD6)) { state.go(Screen.LIVE) },
-    MenuCard(state.s("movies").uppercase(), count(Section.MOVIES, state.s("movies").lowercase()), PIcon.REEL, R.drawable.card_films, Color(0xFFFFB347), Color(0xFFE2531E)) { state.go(Screen.MOVIES) },
-    MenuCard(state.s("series").uppercase(), count(Section.SERIES, state.s("series").lowercase()), PIcon.CLAP, R.drawable.card_series, Color(0xFFC77DFF), Color(0xFF7B2FD6)) { state.go(Screen.SERIES) },
+    MenuCard(state.s("live").uppercase(), count(Section.LIVE, state.s("channels")), PIcon.TV, R.drawable.card_tv, Color(0xFF4F8BFF), Color(0xFF3A2FD6), cardPics(state, Section.LIVE), posters = false) { state.go(Screen.LIVE) },
+    MenuCard(state.s("movies").uppercase(), count(Section.MOVIES, state.s("movies").lowercase()), PIcon.REEL, R.drawable.card_films, Color(0xFFFFB347), Color(0xFFE2531E), cardPics(state, Section.MOVIES)) { state.go(Screen.MOVIES) },
+    MenuCard(state.s("series").uppercase(), count(Section.SERIES, state.s("series").lowercase()), PIcon.CLAP, R.drawable.card_series, Color(0xFFC77DFF), Color(0xFF7B2FD6), cardPics(state, Section.SERIES)) { state.go(Screen.SERIES) },
     MenuCard(state.s("fav").uppercase(), state.favs.size.toString(), PIcon.STAR, R.drawable.card_fav, Color(0xFFFF6FA8), Color(0xFFC8236A)) { state.go(Screen.FAVORITES) },
 )
 
@@ -80,8 +88,31 @@ fun MenuCardBody(c: MenuCard, modifier: Modifier, focused: Boolean, labelAlpha: 
                 if (focused) Brush.linearGradient(listOf(Color.White, c.a, c.b, Color.White))
                 else Brush.linearGradient(listOf(c.a.copy(alpha = 0.6f), c.b.copy(alpha = 0.6f))), shape),
     ) {
-        Image(painterResource(c.image), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(c.a.copy(alpha = 0.33f), c.b.copy(alpha = 0.8f)))))
+        if (c.pics.size >= 4) {
+            // a wall of real posters (films, series) or channel logos (live TV)
+            val cols = 3
+            val rows = if (c.posters) 3 else 4
+            val gap = if (small) 3.dp else 4.dp
+            Column(Modifier.fillMaxSize().background(Color(0xFF0E0B24)).padding(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                for (r in 0 until rows) {
+                    Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        for (k in 0 until cols) {
+                            val url = c.pics[(r * cols + k) % c.pics.size]
+                            Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(if (small) 6.dp else 8.dp))
+                                .background(if (c.posters) Color(0xFF1A1636) else Color(0xFF221C4A))) {
+                                coil.compose.AsyncImage(model = url, contentDescription = null,
+                                    contentScale = if (c.posters) ContentScale.Crop else ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize().padding(if (c.posters) 0.dp else 8.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(c.a.copy(alpha = 0.18f), c.b.copy(alpha = 0.45f)))))
+        } else {
+            Image(painterResource(c.image), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(c.a.copy(alpha = 0.33f), c.b.copy(alpha = 0.8f)))))
+        }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x47FFFFFF), 0.4f to Color.Transparent, 0.55f to Color.Transparent, 1f to Color(0xD9060414))))
         Column(
             Modifier.align(Alignment.BottomCenter).padding(bottom = if (small) 14.dp else 26.dp).graphicsLayer { alpha = labelAlpha },

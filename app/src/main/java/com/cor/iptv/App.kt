@@ -360,6 +360,14 @@ fun HomeScreen(state: AppState) {
                 try { p.count(sec)?.let { state.counts[sec] = it } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
             }
         }
+        // posters for the Films / Series cards: the first category of each
+        for (sec in listOf(Section.MOVIES, Section.SERIES)) {
+            if (cardPics(state, sec).isNotEmpty()) continue
+            try {
+                val cats = state.categories[sec] ?: p.categories(sec).also { state.categories[sec] = it }
+                cats.firstOrNull { !it.isAdult && !state.isLocked(it) }?.let { loadItems(state, sec, it.id) }
+            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        }
     }
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
     fun count(sec: Section, word: String): String = (state.items[sec.name + "|" + ALL]?.size ?: state.counts[sec])?.let { "%,d".format(it).replace(',', ' ').replace('\u00a0', ' ') + " " + word } ?: ""
