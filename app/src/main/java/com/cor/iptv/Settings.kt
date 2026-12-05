@@ -36,13 +36,13 @@ private class Tile(val label: String, val value: String, val wide: Boolean = fal
 
 @Composable
 private fun SettingTile(t: Tile, modifier: Modifier, big: Boolean) {
-    FocusCard(onClick = t.onClick, modifier = modifier.height(if (big) 120.dp else 86.dp), shape = RoundedCornerShape(22.dp), focusScale = 1.03f,
+    FocusCard(onClick = t.onClick, modifier = modifier.height(if (big) 104.dp else 80.dp), shape = RoundedCornerShape(22.dp), focusScale = 1.03f,
         background = Brush.verticalGradient(listOf(Color(0x55606894), Color(0x33303A70)))) {
         Column(Modifier.fillMaxSize().padding(horizontal = 22.dp), verticalArrangement = Arrangement.Center) {
-            Text(t.label, color = C.text, fontSize = if (big) 28.sp else 19.sp, maxLines = 1,
+            Text(t.label, color = C.text, fontSize = if (big) 24.sp else 18.sp, maxLines = 1,
                 style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 2f), 4f)))
             Spacer(Modifier.height(4.dp))
-            Text(t.value, color = t.valueColor ?: C.text, fontSize = if (big) 28.sp else 19.sp, maxLines = 1)
+            Text(t.value, color = t.valueColor ?: C.text, fontSize = if (big) 22.sp else 17.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -82,7 +82,7 @@ fun SettingsScreen(state: AppState) {
             Tile(state.s("changePin"), "••••") { state.requirePin { newPin = true } },
         )
         else -> listOf(
-            Tile("Cor IPTV Premium", state.s("version") + " 1.5.2", wide = true),
+            Tile("Cor IPTV Premium", state.s("version") + " 1.5.3", wide = true),
             Tile(state.s("about"), "ⓘ") { info = state.s("about") to state.s("aboutTxt") },
             Tile(state.s("privacy"), "ⓘ", wide = true) { info = state.s("privacy") to state.s("privacyTxt") },
             Tile(state.s("exit"), "⏻", valueColor = Color(0xFFFF8A96)) { state.exitAsk = true },

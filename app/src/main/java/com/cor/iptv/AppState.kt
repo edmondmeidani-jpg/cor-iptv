@@ -20,6 +20,8 @@ class AppState(val store: Store) {
 
     val categories = mutableStateMapOf<Section, List<Category>>()
     val items = mutableStateMapOf<String, List<Item>>()
+    /** Whole-list sizes shown on the home cards. */
+    val counts = mutableStateMapOf<Section, Int>()
     val unlocked = mutableStateMapOf<String, Boolean>()
 
     /** Player queue. */
@@ -101,6 +103,7 @@ class AppState(val store: Store) {
         providerCache = null
         categories.clear()
         items.clear()
+        counts.clear()
         account = null
         accountError = false
         dataVersion++

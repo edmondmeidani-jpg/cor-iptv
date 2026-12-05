@@ -261,10 +261,10 @@ fun Poster(state: AppState, it: Item, onClick: () -> Unit) {
                 Text(it.name, color = C.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
             Row(Modifier.fillMaxWidth().padding(6.dp)) {
-                if (it.rating.isNotBlank() && it.rating != "0") Text("★ " + it.rating.take(3), color = C.text, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                if (it.rating.isNotBlank()) Text("★ " + it.rating, color = C.text, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.background(Color(0xCC141A40), RoundedCornerShape(6.dp)).border(1.dp, C.gold, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
                 Spacer(Modifier.weight(1f))
-                Text(if (state.isFav(it)) "★ HD" else "HD", color = C.text, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                Text((if (state.isFav(it)) "♥ " else "") + it.year.ifBlank { "HD" }, color = C.text, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.background(Color(0xCC141A40), RoundedCornerShape(6.dp)).border(1.dp, C.gold, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
             }
         }
@@ -310,7 +310,7 @@ fun SeriesScreen(state: AppState) {
                             GoldTitle(series.name.uppercase(), if (wide) 34 else 22, serif = false, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp), align = TextAlign.End)
                         }
                         Spacer(Modifier.height(10.dp))
-                        val meta = listOfNotNull(series.name.uppercase(), "HD", if (series.rating.isNotBlank() && series.rating != "0") series.rating.take(3) + "/10" else null).joinToString(" • ")
+                        val meta = listOfNotNull(series.name.uppercase(), series.year.ifBlank { null }, if (series.rating.isNotBlank()) "★ " + series.rating + "/10" else null).joinToString(" • ")
                         Text(meta, color = C.text, fontSize = if (wide) 20.sp else 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                     }
                 }
@@ -603,9 +603,9 @@ fun VodArea(state: AppState, section: Section, list: List<Item>?, loading: Boole
                 GoldTitle(hero.name.uppercase(), 46, align = androidx.compose.ui.text.style.TextAlign.Center)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                     Row(Modifier.background(C.goldBrush, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 3.dp)) {
-                        Text("HD", color = Color(0xFF1A1206), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(hero.year.ifBlank { "HD" }, color = Color(0xFF1A1206), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
-                    if (hero.rating.isNotBlank() && hero.rating != "0") Text(hero.rating.take(3) + "/10", color = C.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    if (hero.rating.isNotBlank()) Text("★ " + hero.rating + "/10", color = C.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                 }
                 RowGap(24.dp) {
                     GlossPill(state.s("watchNow"), { open(heroIdx) }, Modifier.width(260.dp), gold = true)

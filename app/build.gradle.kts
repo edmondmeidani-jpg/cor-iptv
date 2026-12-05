@@ -12,8 +12,8 @@ android {
         applicationId = "com.cor.iptv"
         minSdk = 21
         targetSdk = 34
-        versionCode = 119
-        versionName = "1.5.2"
+        versionCode = 120
+        versionName = "1.5.3"
     }
 
     buildTypes {

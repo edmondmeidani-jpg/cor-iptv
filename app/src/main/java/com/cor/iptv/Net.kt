@@ -37,6 +37,27 @@ object Net {
         }
     }
 
+    /** Streams a (possibly huge) list and only counts how often [needle] appears, without keeping it in memory. */
+    suspend fun countOccurrences(url: String, needle: String): Int = withContext(Dispatchers.IO) {
+        val r = Request.Builder().url(url).header("User-Agent", UA).build()
+        client.newCall(r).execute().use { resp ->
+            if (!resp.isSuccessful) throw IOException("HTTP " + resp.code)
+            val rd = resp.body?.charStream() ?: return@use 0
+            val buf = CharArray(65_536)
+            var carry = ""
+            var count = 0
+            while (true) {
+                val k = rd.read(buf)
+                if (k <= 0) break
+                val chunk = carry + String(buf, 0, k)
+                var i = chunk.indexOf(needle)
+                while (i >= 0) { count++; i = chunk.indexOf(needle, i + needle.length) }
+                carry = chunk.takeLast(needle.length - 1)
+            }
+            count
+        }
+    }
+
     suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String =
         try {
             getOnce(url, headers)

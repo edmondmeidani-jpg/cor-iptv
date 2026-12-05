@@ -55,6 +55,7 @@ data class Item(
     val plot: String = "",
     val epgId: String = "",
     val cmd: String = "",
+    val year: String = "",
 ) {
     val key: String get() = section.name + ":" + id
 }

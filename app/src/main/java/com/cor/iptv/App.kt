@@ -58,13 +58,13 @@ import java.util.Locale
 
 @Composable
 fun CorApp(store: Store, onExit: () -> Unit) {
-    // TVs and big landscape screens: lay the UI out on a 1280-wide canvas, so it fits any TV (960, 1280 or 1920 dp wide).
+    // TVs and big landscape screens: lay the UI out on a 1600-wide canvas, so it fits any TV (960, 1280 or 1920 dp wide).
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val isTv = (cfg.uiMode and android.content.res.Configuration.UI_MODE_TYPE_MASK) == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
     val scaleUi = isTv || (cfg.screenWidthDp >= 900 && cfg.screenWidthDp > cfg.screenHeightDp)
     val d = androidx.compose.ui.platform.LocalDensity.current
     if (scaleUi && cfg.screenWidthDp > 0) {
-        val nd = androidx.compose.ui.unit.Density(d.density * cfg.screenWidthDp / 1280f, 1f)
+        val nd = androidx.compose.ui.unit.Density(d.density * cfg.screenWidthDp / 1600f, 1f)
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides nd) { CorAppContent(store, onExit) }
     } else {
         CorAppContent(store, onExit)
@@ -339,9 +339,15 @@ fun HomeScreen(state: AppState) {
             }
         }
         runCatching { loadItems(state, Section.LIVE, ALL) }
+        // Movies / series totals, fetched cheaply in the background (the lists themselves load per category).
+        for (sec in listOf(Section.MOVIES, Section.SERIES)) {
+            if (state.counts[sec] == null) {
+                try { p.count(sec)?.let { state.counts[sec] = it } } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+            }
+        }
     }
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
-    fun count(sec: Section, word: String): String = state.items[sec.name + "|" + ALL]?.size?.let { "%,d".format(it).replace(',', ' ') + " " + word } ?: ""
+    fun count(sec: Section, word: String): String = (state.items[sec.name + "|" + ALL]?.size ?: state.counts[sec])?.let { "%,d".format(it).replace(',', ' ').replace('\u00a0', ' ') + " " + word } ?: ""
     if (state.activePortal == null) { PortalsScreen(state); return }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 700.dp

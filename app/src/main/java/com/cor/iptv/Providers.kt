@@ -18,6 +18,8 @@ interface Provider {
     suspend fun streamUrls(item: Item): List<String>
     suspend fun episodeUrls(series: Item, ep: Episode): List<String>
     suspend fun epg(item: Item): List<EpgEntry>
+    /** How many movies / series / channels the whole list has, fetched cheaply; null when unknown. */
+    suspend fun count(section: Section): Int? = null
     /** HTTP headers the stream server expects from the player. */
     fun playHeaders(): Map<String, String> = mapOf("User-Agent" to Net.PLAYER_UA)
 }
@@ -30,6 +32,23 @@ object Providers {
     }
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+    /** A real rating ("7.4"), or "" for N/A, 0 and junk. */
+    fun rating(s: String?): String {
+        val v = s?.trim()?.replace(',', '.')?.toDoubleOrNull() ?: return ""
+        if (v <= 0.0 || v > 10.0) return ""
+        return if (v == Math.floor(v)) v.toInt().toString() else "%.1f".format(Locale.US, v)
+    }
+
+    /** The release year (1950–2035) from the first field that has one, else from the title ("Film (2024)"). */
+    fun year(name: String, vararg fields: String?): String {
+        val re = Regex("(19[5-9]\\d|20[0-3]\\d)")
+        for (f in fields) {
+            val m = f?.let { re.find(it) }
+            if (m != null) return m.value
+        }
+        return Regex("[(\\[ .-](19[5-9]\\d|20[0-3]\\d)[)\\] ]?").findAll(name).lastOrNull()?.groupValues?.get(1) ?: ""
+    }
 
     fun fmtDate(ms: Long): String = SimpleDateFormat("dd.MM.yyyy", Locale.US).format(Date(ms))
 
@@ -167,18 +186,29 @@ class XtreamProvider(private val p: Portal) : Provider {
                 Item(
                     id = it.optString("stream_id"), name = it.optString("name"), section = section,
                     categoryId = it.optString("category_id"), logo = it.optString("stream_icon"),
-                    number = it.optInt("num", 0), rating = it.optString("rating"),
+                    number = it.optInt("num", 0), rating = Providers.rating(it.optString("rating")),
                     extension = it.optString("container_extension", "mp4"),
+                    year = Providers.year(it.optString("name"), it.optString("year"), it.optString("release_date"), it.optString("releasedate")),
                 )
             }
             Section.SERIES -> safeArray(Net.get(api("get_series", cat))).objects().map {
                 Item(
                     id = it.optString("series_id"), name = it.optString("name"), section = section,
                     categoryId = it.optString("category_id"), logo = it.optString("cover"),
-                    number = it.optInt("num", 0), rating = it.optString("rating"), plot = it.optString("plot"),
+                    number = it.optInt("num", 0), rating = Providers.rating(it.optString("rating")), plot = it.optString("plot"),
+                    year = Providers.year(it.optString("name"), it.optString("year"), it.optString("releaseDate"), it.optString("release_date")),
                 )
             }
         }
+    }
+
+    override suspend fun count(section: Section): Int? {
+        val (action, needle) = when (section) {
+            Section.LIVE -> "get_live_streams" to "\"stream_id\""
+            Section.MOVIES -> "get_vod_streams" to "\"stream_id\""
+            Section.SERIES -> "get_series" to "\"series_id\""
+        }
+        return Net.countOccurrences(api(action), needle)
     }
 
     override suspend fun episodes(series: Item): List<Episode> {
@@ -330,7 +360,8 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
                 out += Item(
                     id = it.optString("id"), name = it.optString("name"), section = section,
                     categoryId = categoryId, logo = it.optString("screenshot_uri"),
-                    rating = it.optString("rating_imdb"), plot = it.optString("description"), cmd = it.optString("cmd"),
+                    rating = Providers.rating(it.optString("rating_imdb")), plot = it.optString("description"), cmd = it.optString("cmd"),
+                    year = Providers.year(it.optString("name"), it.optString("year")),
                 )
             }
             val total = js.optInt("total_items", 0)
@@ -339,6 +370,13 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
             page++
         }
         return out
+    }
+
+    override suspend fun count(section: Section): Int? {
+        if (section == Section.LIVE) return null
+        val type = if (section == Section.MOVIES) "vod" else "series"
+        val js = call("type=$type&action=get_ordered_list&category=*&sortby=added&p=1").optJSONObject("js") ?: return null
+        return js.optInt("total_items", -1).takeIf { it >= 0 }
     }
 
     override suspend fun episodes(series: Item): List<Episode> {
