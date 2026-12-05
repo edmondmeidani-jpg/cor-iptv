@@ -149,10 +149,23 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     /** MAC portals give a one-time link per connection: fetch a fresh one before every new try. */
     private var refresher: (suspend () -> List<String>)? = null
     private var loadGen = 0
-    private val extractors = DefaultExtractorsFactory().setTsExtractorFlags(
-        // Only start drawing at a real keyframe: no grey / smeared ghost pictures after a channel change or a reconnect.
-        DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+    /**
+     * Start drawing only at a real keyframe (clean picture). Some providers never mark their keyframes:
+     * then the picture would stay frozen, so the freeze guard switches this on for the rest of the session.
+     */
+    private var allowNonIdr = false
+    private fun extractors() = DefaultExtractorsFactory().setTsExtractorFlags(
+        DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS or (if (allowNonIdr) DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES else 0)
     )
+
+    // Freeze guard: is the picture (and the clock) really moving while the player says "playing"?
+    private var lastFrames = -1
+    private var framesStillSince = 0L
+    private var lastPos = -1L
+    private var posStillSince = 0L
+    private var freezes = 0
+    private var startedAt = 0L
+    private var firstFrame = false
 
     var zoom by mutableStateOf(false)
     var buffering by mutableStateOf(true)
@@ -191,8 +204,49 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                     startFresh(attempt + 1)
                 }
             }
+            checkFrozen(now)
             main.postDelayed(this, 2_000)
         }
+    }
+
+    private fun checkFrozen(now: Long) {
+        if (candidates.isEmpty() || failed || !exo.playWhenReady || exo.playbackState != Player.STATE_READY) {
+            framesStillSince = 0L; posStillSince = 0L; lastFrames = -1; lastPos = -1L
+            return
+        }
+        val hasVideo = exo.videoFormat != null
+        // 1) the picture never appeared although sound/clock run: provider without marked keyframes
+        if (hasVideo && !firstFrame && startedAt > 0 && now - startedAt > 6_000 && !allowNonIdr) {
+            allowNonIdr = true
+            engine.lastAction = "keyframe mode for this provider"
+            Diag.log("Freeze guard: no picture after 6 s, allowing non-IDR keyframes")
+            startedAt = now
+            startFresh(attempt, keepReady = readyOnce)
+            return
+        }
+        // 2) the picture stopped moving
+        val counters = exo.videoDecoderCounters
+        if (hasVideo && counters != null) {
+            counters.ensureUpdated()
+            val f = counters.renderedOutputBufferCount
+            if (f != lastFrames) { lastFrames = f; framesStillSince = now }
+            else if (framesStillSince > 0 && now - framesStillSince > 6_000) { recoverFrozen(now, "picture frozen"); return }
+        }
+        // 3) the clock stopped (sound and picture both stuck)
+        val p = exo.currentPosition
+        if (p != lastPos) { lastPos = p; posStillSince = now }
+        else if (posStillSince > 0 && now - posStillSince > 8_000) recoverFrozen(now, "playback stuck")
+    }
+
+    private fun recoverFrozen(now: Long, why: String) {
+        freezes++
+        Diag.log("Freeze guard: $why (#$freezes), restarting")
+        engine.lastAction = why + " → restart"
+        // after a second freeze on this channel, also accept unmarked keyframes
+        if (freezes >= 2) allowNonIdr = true
+        framesStillSince = 0L; posStillSince = 0L; lastFrames = -1; lastPos = -1L
+        startedAt = now
+        startFresh(attempt, keepReady = true)
     }
 
     /** When the Wi-Fi / internet comes back, resume the channel by itself. */
@@ -215,6 +269,9 @@ class StreamController(ctx: Context, private val store: Store? = null) {
 
     init {
         main.postDelayed(watchdog, 2_000)
+        exo.addListener(object : Player.Listener {
+            override fun onRenderedFirstFrame() { firstFrame = true }
+        })
         watchNetwork()
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(st: Int) {
@@ -286,6 +343,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
 
     suspend fun load(state: AppState, item: Item?, series: Item?, episode: Episode?) {
         if (released) return
+        freezes = 0
         loadStart = android.os.SystemClock.elapsedRealtime()
         loadName = episode?.title ?: item?.name ?: ""
         stallStart = 0L
@@ -365,6 +423,9 @@ class StreamController(ctx: Context, private val store: Store? = null) {
 
     private fun start(i: Int, keepReady: Boolean = false) {
         if (released) return
+        firstFrame = false
+        startedAt = android.os.SystemClock.elapsedRealtime()
+        framesStillSince = 0L; posStillSince = 0L; lastFrames = -1; lastPos = -1L
         if (!keepReady) {
             readyOnce = false
             reconnects = 0
@@ -390,7 +451,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         }
         val b = MediaItem.Builder().setUri(c.url)
         if (c.mime != null) b.setMimeType(c.mime)
-        exo.setMediaSource(DefaultMediaSourceFactory(NoIcyFactory(ds), extractors).createMediaSource(b.build()))
+        exo.setMediaSource(DefaultMediaSourceFactory(NoIcyFactory(ds), extractors()).createMediaSource(b.build()))
         exo.prepare()
         exo.playWhenReady = true
     }
