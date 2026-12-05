@@ -476,11 +476,11 @@ fun CategoryPanel(state: AppState, cats: List<Category>, chips: List<Pair<String
                 background = if (on) Brush.verticalGradient(listOf(Color(0x664A5290), Color(0x33303A78))) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)),
                 focusScale = 1.04f,
             ) {
-                Box(Modifier.fillMaxSize().then(if (on) Modifier.border(2.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFE7B8), Color(0xFFC99A5B))), RoundedCornerShape(50)) else Modifier)) {
+                Box(Modifier.fillMaxSize().then(if (on) Modifier.border(2.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFD38A), Color(0xFFFF7A3D))), RoundedCornerShape(50)) else Modifier)) {
                     Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.size(50.dp).background(Brush.radialGradient(listOf(Color(0xFF4A5290), Color(0xFF1A2050))), RoundedCornerShape(50))
-                                .border(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFE7B8), Color(0xFF8A6A3A))), RoundedCornerShape(50)),
+                                .border(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFD38A), Color(0xFF8A6A3A))), RoundedCornerShape(50)),
                             contentAlignment = Alignment.Center,
                         ) { Text(icon, fontSize = 26.sp, color = C.gold) }
                         Spacer(Modifier.width(14.dp))

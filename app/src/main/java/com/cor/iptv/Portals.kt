@@ -83,7 +83,7 @@ fun PortalsScreen(state: AppState) {
             }
             val types = listOf(
                 Triple(PortalKind.MAC, PIcon.GLOBE, Triple(state.s("macPortal"), state.s("macPortalSub"), listOf(Color(0xFF9DB6FF), Color(0xFF3A52C8), Color(0xFF4F7BFF)))),
-                Triple(PortalKind.XTREAM, PIcon.KEY, Triple(state.s("xtream"), state.s("xtreamSub"), listOf(Color(0xFFF6D29A), Color(0xFF9A6A34), Color(0xFFE2B067)))),
+                Triple(PortalKind.XTREAM, PIcon.KEY, Triple(state.s("xtream"), state.s("xtreamSub"), listOf(Color(0xFFF6D29A), Color(0xFF9A6A34), Color(0xFFFF9A4D)))),
                 Triple(PortalKind.M3U, PIcon.DOC, Triple(state.s("m3u"), state.s("m3uSub"), listOf(Color(0xFF9FF5EA), Color(0xFF17958C), Color(0xFF2FD6C8)))),
             )
             val cardH = if (wide) (if (state.portals.isEmpty()) 260.dp else 190.dp) else 118.dp
@@ -180,7 +180,7 @@ private fun TypeCard(title: String, sub: String, icon: PIcon, light: Color, dark
         Box(
             Modifier.fillMaxSize().clip(inner)
                 .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.4f), dark.copy(alpha = 0.5f), Color(0xCC141A40))), inner)
-                .border(if (focused) 4.dp else 2.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFF1D6), tint, Color(0xFFF2C887), tint)), inner),
+                .border(if (focused) 4.dp else 2.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFF1D6), tint, Color(0xFFFFB062), tint)), inner),
         ) {
             Box(Modifier.fillMaxWidth().height(h / 2.4f).background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF))), inner))
             if (wide) {

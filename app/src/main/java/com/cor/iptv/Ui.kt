@@ -35,23 +35,23 @@ import androidx.compose.ui.graphics.graphicsLayer
 
 object C {
     val bg = Brush.verticalGradient(listOf(Color(0xFF0E1640), Color(0xFF1A1248), Color(0xFF0A2A3A)))
-    val gold = Color(0xFFF2C887)
-    val gold2 = Color(0xFFC99A5B)
-    val text = Color(0xFFF6E3C3)
-    val white = Color(0xFFFFF7EA)
-    val dim = Color(0xFFCDBB9E)
-    val glass = Color(0x40202A60)
-    val glassBorder = Color(0x66E9C48A)
+    val gold = Color(0xFFFFB062)
+    val gold2 = Color(0xFFFF7A3D)
+    val text = Color(0xFFFFF1E8)
+    val white = Color(0xFFFFFAF6)
+    val dim = Color(0xFFC9BED9)
+    val glass = Color(0x40302A78)
+    val glassBorder = Color(0x55FFFFFF)
     val red = Color(0xFFFF6B6B)
     val green = Color(0xFF5FE0A8)
     val orange = Color(0xFFFFB057)
     val blue = Color(0xFF4F7BFF)
     val purple = Color(0xFFA35CFF)
     val teal = Color(0xFF2FD6C8)
-    val goldBrush = Brush.verticalGradient(listOf(Color(0xFFE2B067), Color(0xFFB07A3A), Color(0xFF8A5A28)))
-    val goldText = Brush.verticalGradient(listOf(Color(0xFFFFE7B8), Color(0xFFE8B36A), Color(0xFFC08A4A)))
-    val rim = Brush.linearGradient(listOf(Color(0xCCF6D79C), Color(0x55E9C48A), Color(0xAAF6D79C)))
-    val glassFill = Brush.verticalGradient(listOf(Color(0x66404C8C), Color(0x40222C66), Color(0x5A1A2050)))
+    val goldBrush = Brush.verticalGradient(listOf(Color(0xFFFFC15A), Color(0xFFFF7A3D), Color(0xFFE5243A)))
+    val goldText = Brush.verticalGradient(listOf(Color(0xFFFFD38A), Color(0xFFFF8A4D), Color(0xFFF0504A)))
+    val rim = Brush.linearGradient(listOf(Color(0x80FFFFFF), Color(0x40FF8FB8), Color(0x6680D8FF)))
+    val glassFill = Brush.verticalGradient(listOf(Color(0x664A3C9A), Color(0x4D2A2070), Color(0x66140F40)))
     val condensed: androidx.compose.ui.text.font.FontFamily by lazy {
         androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL))
     }
@@ -70,13 +70,21 @@ fun premiumTypography(): androidx.compose.material3.Typography {
     )
 }
 
-/** The silk background of the Premium design. */
+/** Background of the colourful design: deep night blue with soft violet, pink and turquoise lights. */
 @Composable
 fun SilkBackground(modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Image(
-        androidx.compose.ui.res.painterResource(R.drawable.silk_bg), null, modifier,
-        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-    )
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+        val w = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val h = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        androidx.compose.foundation.layout.Box(
+            Modifier.matchParentSize()
+                .background(Color(0xFF0A0820))
+                .background(Brush.radialGradient(listOf(Color(0x593C2CDC), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.16f, h * 0.72f), radius = w * 0.5f))
+                .background(Brush.radialGradient(listOf(Color(0x38FF5AAA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.86f, h * 0.25f), radius = w * 0.48f))
+                .background(Brush.radialGradient(listOf(Color(0x2E28C8DC), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.52f, h * 1.1f), radius = w * 0.45f))
+                .background(Brush.radialGradient(listOf(Color(0x24FF7A3D), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.05f), radius = w * 0.35f))
+        )
+    }
 }
 
 /** The brand font (Cinzel: fine Roman capitals, like the gold lettering of the logo). */
@@ -125,12 +133,12 @@ fun FocusCard(
     val sc by animateFloatAsState(if (focused) focusScale else 1f, label = "focus")
     val bgMod = when {
         background != null -> Modifier.background(background, shape)
-        selected -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFFC9934E), Color(0xFF8E6230), Color(0xFF6A4520))), shape)
+        selected -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFFFF9A4D), Color(0xFFE5543A), Color(0xFFB8243A))), shape)
         else -> Modifier.background(C.glassFill, shape)
     }
     val borderMod = when {
-        focused -> Modifier.border(3.dp, Brush.linearGradient(listOf(Color(0xFFFFF1CF), Color(0xFFF2C887), Color(0xFFFFE2A8))), shape)
-        selected -> Modifier.border(2.dp, Color(0xFFFFE0A8), shape)
+        focused -> Modifier.border(3.dp, Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFFFB062), Color(0xFFFF6FA8), Color(0xFFFFFFFF))), shape)
+        selected -> Modifier.border(2.dp, Color(0xFFFFD0A8), shape)
         else -> Modifier.border(1.2.dp, C.rim, shape)
     }
     Box(
@@ -140,13 +148,13 @@ fun FocusCard(
                 if (focused) {
                     shadowElevation = 28f
                     this.shape = shape
-                    ambientShadowColor = Color(0xFFF2C887)
-                    spotShadowColor = Color(0xFFF2C887)
+                    ambientShadowColor = Color(0xFFFF7A3D)
+                    spotShadowColor = Color(0xFFFF6FA8)
                 }
             }
             .clip(shape)
             .then(bgMod)
-            .then(if (focused) Modifier.background(Color(0x22FFE7B8), shape) else Modifier)
+            .then(if (focused) Modifier.background(Color(0x26FFB8A0), shape) else Modifier)
             .then(borderMod)
             .then(
                 if (onLongClick != null) Modifier.combinedClickable(interactionSource = src, indication = null, onLongClick = onLongClick, onClick = onClick)

@@ -380,7 +380,7 @@ fun PlayerScreen(state: AppState) {
                         .padding(start = left + (if (big) 40.dp else 12.dp), end = if (big) 40.dp else 12.dp, bottom = if (big) 30.dp else 10.dp)
                         .clip(shape)
                         .background(Brush.horizontalGradient(listOf(Color(0xE62A3270), Color(0xE6302066), Color(0xD9183A52))), shape)
-                        .border(2.dp, Brush.horizontalGradient(listOf(Color(0xCCF2C887), Color(0xFFFFE7B8), Color(0x99F2C887))), shape)
+                        .border(2.dp, Brush.horizontalGradient(listOf(Color(0xCCFFB062), Color(0xFFFFD38A), Color(0x99FFB062))), shape)
                         .padding(if (big) 22.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -409,7 +409,7 @@ fun PlayerScreen(state: AppState) {
                         if (sub.isNotBlank()) Text(sub, color = C.text, fontSize = if (big) 30.sp else 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val frac = if (!isLive && dur > 0) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else if (isLive) epg.firstOrNull()?.let { EpgEngine.progress(it) }?.takeIf { it >= 0f } ?: 0f else 0f
                         Box(Modifier.fillMaxWidth().height(if (big) 16.dp else 8.dp).clip(RoundedCornerShape(50)).background(Color(0x55101840)).border(1.dp, Color(0x66F2C887), RoundedCornerShape(50))) {
-                            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFF3A7BE0), Color(0xFF5A9BFF), Color(0xFFF2C887), Color(0xFFE2B067))), RoundedCornerShape(50)))
+                            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFF3A7BE0), Color(0xFF5A9BFF), Color(0xFFFFB062), Color(0xFFFF9A4D))), RoundedCornerShape(50)))
                         }
                         Row(Modifier.fillMaxWidth().padding(top = if (big) 8.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(if (big) 18.dp else 6.dp)) {
                             val mod = Modifier.weight(1f)

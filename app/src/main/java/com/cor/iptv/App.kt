@@ -193,7 +193,7 @@ fun PortalChip(state: AppState, modifier: Modifier = Modifier, small: Boolean = 
             .padding(horizontal = if (small) 10.dp else 14.dp, vertical = if (small) 4.dp else 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(if (small) 12.dp else 16.dp).background(C.goldBrush, RoundedCornerShape(4.dp)).border(1.dp, Color(0xFFFFE7B8), RoundedCornerShape(4.dp)))
+        Box(Modifier.size(if (small) 12.dp else 16.dp).background(C.goldBrush, RoundedCornerShape(4.dp)).border(1.dp, Color(0xFFFFD38A), RoundedCornerShape(4.dp)))
         Spacer(Modifier.width(8.dp))
         Text(txt, color = C.text, fontSize = if (small) 12.sp else 17.sp, maxLines = 1, softWrap = false)
     }
@@ -212,8 +212,8 @@ fun Header(state: AppState, title: String? = null, showBack: Boolean = false) {
         val narrow = maxWidth < 900.dp
         val barShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
         val bar = Modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color(0x995A5A88), Color(0x66222C5C), Color(0x55181E48))), barShape)
-            .border(1.dp, Brush.horizontalGradient(listOf(Color(0x33F2C887), Color(0xCCF2C887), Color(0x33F2C887))), barShape)
+            .background(Brush.verticalGradient(listOf(Color(0x994A3C9A), Color(0x66261E66), Color(0x55140F40))), barShape)
+            .border(1.dp, Brush.horizontalGradient(listOf(Color(0x33FFB062), Color(0xCCFFB062), Color(0x33FFB062))), barShape)
         if (!narrow) {
             Box(Modifier.fillMaxWidth()) {
                 Row(bar.padding(horizontal = 28.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -426,7 +426,7 @@ private fun GlassTileFrame(modifier: Modifier, radius: androidx.compose.ui.unit.
                 else Brush.verticalGradient(listOf(Color(0x8C4A4E9A), Color(0x8C2A2666), Color(0xA6141036))), shape)
             .border(if (focused) 2.5.dp else 1.2.dp,
                 if (focused) Brush.linearGradient(listOf(Color(0xFFFFE2B0), Color(0xFFFFF6E4), Color(0xFF8FEAFF), Color(0xFFC9F7FF)))
-                else Brush.verticalGradient(listOf(Color(0xCCF6D79C), Color(0x55E9C48A), Color(0x99B08A4A))), shape)
+                else Brush.verticalGradient(listOf(Color(0x99FFFFFF), Color(0x55E9C48A), Color(0x99B08A4A))), shape)
             .clickable(interactionSource = src, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -435,7 +435,7 @@ private fun GlassTileFrame(modifier: Modifier, radius: androidx.compose.ui.unit.
         Box(Modifier.fillMaxWidth(0.86f).height(1.5.dp).align(Alignment.TopCenter).padding(top = 0.dp)
             .background(Brush.horizontalGradient(listOf(Color(0x00FFFFFF), Color(0xCCFFFFFF), Color(0x00FFFFFF)))))
         Box(Modifier.fillMaxWidth(0.6f).height(1.5.dp).align(Alignment.BottomCenter)
-            .background(Brush.horizontalGradient(listOf(Color(0x00F2C887), if (focused) Color(0xFF8FEAFF) else Color(0x99F2C887), Color(0x00F2C887)))))
+            .background(Brush.horizontalGradient(listOf(Color(0x00FFB062), if (focused) Color(0xFF8FEAFF) else Color(0x99FFB062), Color(0x00FFB062)))))
         content(focused)
     }
 }
@@ -489,7 +489,7 @@ fun GlossPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().height(if (big) 26.dp else 20.dp).background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF))), RoundedCornerShape(50)))
             Box(Modifier.fillMaxWidth(0.7f).height(2.dp).align(Alignment.BottomCenter).padding(bottom = 0.dp)
-                .background(Brush.horizontalGradient(listOf(Color(0x00F2C887), Color(0xFFF2C887), Color(0x00F2C887)))))
+                .background(Brush.horizontalGradient(listOf(Color(0x00FFB062), Color(0xFFFFB062), Color(0x00FFB062)))))
             Text(text, color = C.text, fontSize = if (tv) 21.sp else if (big) 28.sp else 16.sp, fontWeight = if (tv) FontWeight.Normal else FontWeight.Medium, fontFamily = if (tv) C.condensed else null, maxLines = 1, softWrap = false,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = if (big) 12.dp else 2.dp),
@@ -527,7 +527,7 @@ private fun PremiumCardBody(c: CardDef, modifier: Modifier, tall: Boolean) {
                 .clip(inner)
                 .background(Brush.verticalGradient(listOf(c.tint.copy(alpha = 0.42f), c.dark.copy(alpha = 0.55f), Color(0xCC141A40))), inner)
                 .border(if (focused) 4.dp else 2.5.dp,
-                    Brush.verticalGradient(listOf(Color(0xFFFFF1D6), c.tint, Color(0xFFF2C887), c.tint)), inner),
+                    Brush.verticalGradient(listOf(Color(0xFFFFF1D6), c.tint, Color(0xFFFFB062), c.tint)), inner),
         ) {
             // glass highlight
             Box(Modifier.fillMaxWidth().height(if (tall) 150.dp else 70.dp).background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF))), inner))
