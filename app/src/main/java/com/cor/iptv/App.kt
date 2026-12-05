@@ -364,50 +364,30 @@ fun HomeScreen(state: AppState) {
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
     fun count(sec: Section, word: String): String = (state.items[sec.name + "|" + ALL]?.size ?: state.counts[sec])?.let { "%,d".format(it).replace(',', ' ').replace('\u00a0', ' ') + " " + word } ?: ""
     if (state.activePortal == null) { PortalsScreen(state); return }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()
+        .background(Color(0xFF0A0820))
+        .background(Brush.radialGradient(listOf(Color(0x593C2CDC), Color.Transparent), center = androidx.compose.ui.geometry.Offset(300f, 700f), radius = 900f))
+        .background(Brush.radialGradient(listOf(Color(0x38FF5AAA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1700f, 300f), radius = 900f))
+        .background(Brush.radialGradient(listOf(Color(0x2E28C8DC), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1000f, 1200f), radius = 800f))) {
         val wide = maxWidth > 700.dp
-        val cards = listOf(
-            CardDef(state.s("live").uppercase(), count(Section.LIVE, state.s("channels")), PIcon.TV, Color(0xFF8FB4FF), Color(0xFF2846C8), Color(0xFF4F7BFF)) { state.go(Screen.LIVE) },
-            CardDef(state.s("movies").uppercase(), count(Section.MOVIES, state.s("movies").lowercase()), PIcon.REEL, Color(0xFFF6D29A), Color(0xFF9A6A34), Color(0xFFE2B067)) { state.go(Screen.MOVIES) },
-            CardDef(state.s("series").uppercase(), count(Section.SERIES, state.s("series").lowercase()), PIcon.CLAP, Color(0xFFD9B8FF), Color(0xFF6A3AC8), Color(0xFFA35CFF)) { state.go(Screen.SERIES) },
-            CardDef(state.s("fav").uppercase(), state.favs.size.toString(), PIcon.STAR, Color(0xFF9FF5EA), Color(0xFF17958C), Color(0xFF2FD6C8)) { state.go(Screen.FAVORITES) },
-        )
+        val menu = menuCards(state) { sec, word -> count(sec, word) }
         Column(Modifier.fillMaxSize()) {
             Header(state)
             if (wide) {
-                // IBO-style menu: LIVE TV large on the left, MOVIES and SERIES on the right, three small tiles below them.
-                Spacer(Modifier.height(44.dp))
-                Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 130.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    MenuTile(cards[0], Modifier.weight(1.25f).fillMaxHeight().focusRequester(fr), big = true)
-                    Column(Modifier.weight(3f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        Row(Modifier.weight(1.9f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            MenuTile(cards[1], Modifier.weight(1f).fillMaxHeight())
-                            MenuTile(cards[2], Modifier.weight(2.05f).fillMaxHeight())
-                        }
-                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            SmallTile(state.s("replay"), PIcon.REPLAY, Modifier.weight(1f).fillMaxHeight()) { state.go(Screen.LIVE) }
-                            SmallTile(state.s("fav"), PIcon.STAR, Modifier.weight(1f).fillMaxHeight()) { state.go(Screen.FAVORITES) }
-                            SmallTile(state.s("search"), null, Modifier.weight(1f).fillMaxHeight()) { state.go(Screen.SEARCH) }
-                        }
-                    }
-                }
+                Spacer(Modifier.height(36.dp))
+                Carousel3D(menu, start = 2, focus = fr, modifier = Modifier.weight(1f).fillMaxWidth())
+                Text("◀ ▶  ·  OK", color = Color(0xFFB9AFCF), fontSize = 17.sp, letterSpacing = 2.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp))
                 val exp = state.account?.expires.orEmpty()
                 val kind = when (state.activePortal?.kind) { PortalKind.MAC -> "MAC Portal"; PortalKind.XTREAM -> "Xtream Codes"; PortalKind.M3U -> "M3U Playlist"; null -> "" }
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.Center) {
-                    Text(state.s("exp") + ": ", color = C.text, fontSize = 19.sp, fontFamily = C.condensed)
-                    Text(exp.ifBlank { "—" }, color = C.gold, fontSize = 19.sp, fontFamily = C.condensed)
-                    Text("  ·  Portal: ", color = C.text, fontSize = 19.sp, fontFamily = C.condensed)
-                    Text(kind, color = C.gold, fontSize = 19.sp, fontFamily = C.condensed)
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), horizontalArrangement = Arrangement.Center) {
+                    Text(state.s("exp") + ": ", color = C.text, fontSize = 17.sp, fontFamily = C.condensed)
+                    Text(exp.ifBlank { "—" }, color = C.gold, fontSize = 17.sp, fontFamily = C.condensed)
+                    Text("  ·  Portal: ", color = C.text, fontSize = 17.sp, fontFamily = C.condensed)
+                    Text(kind, color = C.gold, fontSize = 17.sp, fontFamily = C.condensed)
                 }
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    items(cards.size) { i -> PremiumCardBody(cards[i], if (i == 0) Modifier.focusRequester(fr) else Modifier, tall = false) }
-                }
+                MenuGrid(menu, fr, Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 14.dp))
             }
             val pills = listOf<Pair<String, () -> Unit>>(
                 state.s("switchP") to { state.go(Screen.PORTALS) },
