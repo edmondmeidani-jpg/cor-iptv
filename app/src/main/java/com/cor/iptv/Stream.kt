@@ -52,9 +52,18 @@ object Recipes {
 /** Owns one ExoPlayer and tries every way of opening a stream until one works. */
 @OptIn(UnstableApi::class)
 class StreamController(ctx: Context) {
+    // Start fast (0.5 s), then keep a deep buffer (15–60 s); after a stall, refill 3 s before playing again so it doesn't stutter.
     val exo: ExoPlayer = ExoPlayer.Builder(ctx)
-        .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(6_000, 40_000, 500, 1_500).build())
+        .setLoadControl(
+            DefaultLoadControl.Builder()
+                .setBufferDurationsMs(15_000, 60_000, 500, 3_000)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .setTargetBufferBytes(64 * 1024 * 1024)
+                .build()
+        )
+        .setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK)
         .build()
+    private val appCtx = ctx.applicationContext
     private val extractors = DefaultExtractorsFactory().setTsExtractorFlags(
         DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
     )
@@ -73,11 +82,55 @@ class StreamController(ctx: Context) {
     private var readyOnce = false
     private var reconnects = 0
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var bufferingSince = 0L
+    private var netCallback: Any? = null
+
+    /** Watchdog: a stream that hangs in "loading" is restarted instead of spinning forever. */
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (released) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (candidates.isNotEmpty() && !failed && exo.playbackState == Player.STATE_BUFFERING && bufferingSince > 0) {
+                val stuck = now - bufferingSince
+                if (readyOnce && stuck > 12_000) {
+                    // was playing, now frozen: reconnect to the same address
+                    bufferingSince = now
+                    start(attempt, keepReady = true)
+                } else if (!readyOnce && stuck > 15_000) {
+                    // never started: try the next way of opening it
+                    bufferingSince = now
+                    start(attempt + 1)
+                }
+            }
+            main.postDelayed(this, 2_000)
+        }
+    }
+
+    /** When the Wi-Fi / internet comes back, resume the channel by itself. */
+    private fun watchNetwork() {
+        if (android.os.Build.VERSION.SDK_INT < 24) return
+        val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                main.post {
+                    if (released || candidates.isEmpty()) return@post
+                    if (failed || exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_BUFFERING) {
+                        failed = false
+                        start(if (readyOnce) attempt else 0, keepReady = readyOnce)
+                    }
+                }
+            }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb); netCallback = cb }
+    }
 
     init {
+        main.postDelayed(watchdog, 2_000)
+        watchNetwork()
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(st: Int) {
                 buffering = st == Player.STATE_BUFFERING || (st == Player.STATE_IDLE && !failed)
+                bufferingSince = if (st == Player.STATE_BUFFERING) (if (bufferingSince == 0L) android.os.SystemClock.elapsedRealtime() else bufferingSince) else 0L
                 if (st == Player.STATE_READY) {
                     failed = false
                     readyOnce = true
@@ -98,12 +151,13 @@ class StreamController(ctx: Context) {
                     exo.prepare()
                     return
                 }
-                // The stream was playing and dropped: reconnect to the same address a few times.
-                if (readyOnce && reconnects < 6) {
+                // The stream was playing and dropped: never give up. Reconnect with a short pause;
+                // every 4th failure try the next way of opening it (and wrap around).
+                if (readyOnce) {
                     reconnects++
                     buffering = true
-                    val again = attempt
-                    main.postDelayed({ if (!released) start(again, keepReady = true) }, 800L * reconnects)
+                    val next = if (reconnects % 4 == 0 && candidates.size > 1) (attempt + 1) % candidates.size else attempt
+                    main.postDelayed({ if (!released) start(next, keepReady = true) }, minOf(800L * reconnects, 5_000L))
                     return
                 }
                 val cause = error.cause?.message?.take(120) ?: ""
@@ -122,6 +176,8 @@ class StreamController(ctx: Context) {
     suspend fun load(state: AppState, item: Item?, series: Item?, episode: Episode?) {
         if (released) return
         main.removeCallbacksAndMessages(null)
+        main.postDelayed(watchdog, 2_000)
+        bufferingSince = 0L
         exo.stop()
         failed = false
         buffering = true
@@ -206,6 +262,11 @@ class StreamController(ctx: Context) {
     fun release() {
         released = true
         main.removeCallbacksAndMessages(null)
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            (netCallback as? android.net.ConnectivityManager.NetworkCallback)?.let { cb ->
+                runCatching { (appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(cb) }
+            }
+        }
         exo.release()
     }
 }

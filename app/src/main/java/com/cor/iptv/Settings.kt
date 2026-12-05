@@ -82,7 +82,7 @@ fun SettingsScreen(state: AppState) {
             Tile(state.s("changePin"), "••••") { state.requirePin { newPin = true } },
         )
         else -> listOf(
-            Tile("Cor IPTV Premium", state.s("version") + " 1.5.0", wide = true),
+            Tile("Cor IPTV Premium", state.s("version") + " 1.5.1", wide = true),
             Tile(state.s("about"), "ⓘ") { info = state.s("about") to state.s("aboutTxt") },
             Tile(state.s("privacy"), "ⓘ", wide = true) { info = state.s("privacy") to state.s("privacyTxt") },
             Tile(state.s("exit"), "⏻", valueColor = Color(0xFFFF8A96)) { state.exitAsk = true },
