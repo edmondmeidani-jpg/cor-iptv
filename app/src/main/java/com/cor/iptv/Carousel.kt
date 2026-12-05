@@ -144,7 +144,8 @@ fun MenuCardBody(c: MenuCard, modifier: Modifier, focused: Boolean, labelAlpha: 
 @Composable
 fun Carousel3D(cards: List<MenuCard>, start: Int, focus: FocusRequester, modifier: Modifier) {
     var sel by remember { mutableIntStateOf(start) }
-    val pos by animateFloatAsState(sel.toFloat(), spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessLow), label = "carousel")
+    // read only inside graphicsLayer: turning the carousel moves layers, it does not rebuild the cards
+    val posState = animateFloatAsState(sel.toFloat(), spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow), label = "carousel")
     val src = remember { MutableInteractionSource() }
     val hasFocus by src.collectIsFocusedAsState()
     val cur = cards[sel]
@@ -164,43 +165,36 @@ fun Carousel3D(cards: List<MenuCard>, start: Int, focus: FocusRequester, modifie
             }
             .focusable(interactionSource = src),
     ) {
-        val cardW: Dp = minOf(270.dp, maxHeight * 0.62f)
+        val cardW: Dp = minOf(270.dp, maxHeight * 0.66f)
         val cardH: Dp = cardW * 1.33f
-        val step = cardW * 1.02f
-        // coloured light behind the middle card
+        val stepPx = with(density) { (cardW * 1.02f).toPx() }
+        // coloured light behind and under the middle card
         Box(Modifier.align(Alignment.Center).size(cardW * 2.6f, cardH * 1.5f)
             .background(Brush.radialGradient(listOf(glowA.copy(alpha = 0.33f), Color.Transparent))))
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 16.dp + cardH).size(cardW * 1.6f, 40.dp)
+            .background(Brush.radialGradient(listOf(glowA.copy(alpha = 0.35f), Color.Transparent))))
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            val order = cards.indices.sortedByDescending { abs(it - pos) }
-            for (i in order) {
-                val o = i - pos
-                val ao = abs(o)
-                if (ao > 2.6f) continue
-                val xDp = if (ao <= 1f) step * o else (step + step * 0.82f * (ao - 1f)) * sign(o)
-                val rot = (-o * 36f).coerceIn(-60f, 60f)
-                val sc = 1f - 0.1f * min(ao, 2f)
-                val alpha = if (ao <= 1f) 1f else (1f - (ao - 1f) * 0.45f).coerceAtLeast(0f)
+            for (i in cards.indices) {
+                val d = abs(i - sel)
+                if (d > 3) continue
                 val c = cards[i]
-                val isCur = i == sel && ao < 0.5f
-                val layer = Modifier.zIndex(10f - ao).graphicsLayer {
-                    translationX = with(density) { xDp.toPx() }
-                    rotationY = rot
-                    cameraDistance = 14f * density.density
-                    scaleX = sc; scaleY = sc
-                    this.alpha = alpha
-                }
-                Column(layer.padding(top = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    MenuCardBody(c, Modifier.width(cardW).height(cardH)
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (i == sel) c.go() else sel = i },
-                        focused = isCur && hasFocus, labelAlpha = 1f - 0.45f * min(ao, 1f))
-                    // mirror image on the floor
-                    if (ao < 1.6f) {
-                        Box(Modifier.padding(top = 10.dp).width(cardW).height(cardH * 0.32f).clip(RoundedCornerShape(24.dp))) {
-                            Box(Modifier.width(cardW).height(cardH).graphicsLayer { scaleY = -1f; translationY = 0f; this.alpha = 0.16f }) {
-                                MenuCardBody(c, Modifier.fillMaxSize(), focused = false, labelAlpha = 0.6f)
-                            }
-                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xFF0A0820)))))
-                        }
+                androidx.compose.runtime.key(i) {
+                    Box(
+                        Modifier.padding(top = 16.dp).zIndex(10f - d)
+                            .graphicsLayer {
+                                val o = i - posState.value
+                                val ao = abs(o)
+                                translationX = if (ao <= 1f) stepPx * o else (stepPx + stepPx * 0.82f * (ao - 1f)) * sign(o)
+                                rotationY = (-o * 36f).coerceIn(-60f, 60f)
+                                cameraDistance = 14f * density.density
+                                val sc = 1f - 0.1f * min(ao, 2f)
+                                scaleX = sc; scaleY = sc
+                                alpha = if (ao <= 1f) 1f else (1f - (ao - 1f) * 0.45f).coerceAtLeast(0f)
+                            },
+                    ) {
+                        MenuCardBody(c, Modifier.width(cardW).height(cardH)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (i == sel) c.go() else sel = i },
+                            focused = d == 0 && hasFocus, labelAlpha = if (d == 0) 1f else 0.55f)
                     }
                 }
             }

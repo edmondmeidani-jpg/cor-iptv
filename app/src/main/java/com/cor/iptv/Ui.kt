@@ -143,15 +143,7 @@ fun FocusCard(
     }
     Box(
         modifier
-            .graphicsLayer {
-                scaleX = sc; scaleY = sc
-                if (focused) {
-                    shadowElevation = 28f
-                    this.shape = shape
-                    ambientShadowColor = Color(0xFFFF7A3D)
-                    spotShadowColor = Color(0xFFFF6FA8)
-                }
-            }
+            .graphicsLayer { scaleX = sc; scaleY = sc }
             .clip(shape)
             .then(bgMod)
             .then(if (focused) Modifier.background(Color(0x26FFB8A0), shape) else Modifier)
