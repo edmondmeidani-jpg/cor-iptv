@@ -157,6 +157,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
      * then the picture would stay frozen, so the freeze guard switches this on for the rest of the session.
      */
     private var allowNonIdr = false
+    private var curPortal = -1L
     private fun extractors() = DefaultExtractorsFactory().setTsExtractorFlags(
         DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS or (if (allowNonIdr) DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES else 0)
     )
@@ -377,8 +378,9 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         }
         val hasVideo = exo.videoFormat != null
         // 1) the picture never appeared although sound/clock run: provider without marked keyframes
-        if (hasVideo && !firstFrame && startedAt > 0 && now - startedAt > 6_000 && !allowNonIdr) {
-            recover(Cause.STREAM, "no picture after 6 s")
+        if (hasVideo && !firstFrame && startedAt > 0 && now - startedAt > 3_500 && !allowNonIdr) {
+            if (curPortal >= 0) store?.setNonIdr(curPortal)
+            recover(Cause.STREAM, "no picture after 3.5 s")
             return
         }
         // a recovery that worked: playing again
@@ -582,6 +584,9 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         }
         urls.forEachIndexed { i, u -> list += StreamTry(u, null, h, okhttp = true, urlIndex = i) }
         val portalId = state.activePortal?.id ?: -1L
+        curPortal = portalId
+        // learned from earlier channels of this portal: start straight in keyframe mode (no 3-6 s black wait)
+        allowNonIdr = item?.section == Section.LIVE && state.store.nonIdr(portalId)
         val known = Recipes.get(portalId, state.store)
         val ordered = list.distinct().let { l -> if (known == null) l else l.filter { it.recipe == known } + l.filter { it.recipe != known } }
         onWorked = { r -> Recipes.put(portalId, state.store, r) }

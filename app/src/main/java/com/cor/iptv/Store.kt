@@ -69,6 +69,10 @@ class Store(context: Context) {
     var preferSoftware: Boolean get() = b("preferSw", false); set(v) = p.edit().putBoolean("preferSw", v).apply()
     var decoderErrors: Int get() = i("decErr", 0); set(v) = p.edit().putInt("decErr", v).apply()
 
+    /** Portals whose streams only show a picture with "unmarked keyframe" mode: start them in that mode at once. */
+    fun nonIdr(portalId: Long): Boolean = p.getBoolean("nonidr_$portalId", false)
+    fun setNonIdr(portalId: Long) { p.edit().putBoolean("nonidr_$portalId", true).apply() }
+
     fun recipe(portalId: Long): String? = p.getString("recipe_$portalId", null)
     fun setRecipe(portalId: Long, r: String) = p.edit().putString("recipe_$portalId", r).apply()
 
