@@ -395,7 +395,10 @@ fun HomeScreen(state: AppState) {
                     Text(kind, color = C.gold, fontSize = 17.sp, fontFamily = C.condensed)
                 }
             } else {
-                MenuGrid(menu, fr, Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 14.dp))
+                Spacer(Modifier.height(20.dp))
+                Carousel3D(menu, start = 2, focus = fr, modifier = Modifier.weight(1f).fillMaxWidth())
+                Text("◀  " + state.s("swipeHint") + "  ▶", color = Color(0xFFB9AFCF), fontSize = 14.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp))
             }
             val pills = listOf<Pair<String, () -> Unit>>(
                 state.s("switchP") to { state.go(Screen.PORTALS) },

@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sign
@@ -163,9 +165,22 @@ fun Carousel3D(cards: List<MenuCard>, start: Int, focus: FocusRequester, modifie
                     else -> false
                 }
             }
-            .focusable(interactionSource = src),
+            .focusable(interactionSource = src)
+            // phones: swipe left / right to turn
+            .pointerInput(cards.size) {
+                var drag = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { drag = 0f },
+                    onDragEnd = {
+                        val step = 60.dp.toPx()
+                        if (drag <= -step && sel < cards.size - 1) sel++
+                        else if (drag >= step && sel > 0) sel--
+                        drag = 0f
+                    },
+                ) { _, amount -> drag += amount }
+            },
     ) {
-        val cardW: Dp = minOf(270.dp, maxHeight * 0.66f)
+        val cardW: Dp = minOf(270.dp, maxHeight * 0.66f, maxWidth * 0.56f)
         val cardH: Dp = cardW * 1.33f
         val stepPx = with(density) { (cardW * 1.02f).toPx() }
         // coloured light behind and under the middle card
