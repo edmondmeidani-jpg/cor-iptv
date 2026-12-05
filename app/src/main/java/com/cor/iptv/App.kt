@@ -376,15 +376,15 @@ fun HomeScreen(state: AppState) {
             Header(state)
             if (wide) {
                 // IBO-style menu: LIVE TV large on the left, MOVIES and SERIES on the right, three small tiles below them.
-                Spacer(Modifier.height(30.dp))
-                Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 70.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Spacer(Modifier.height(44.dp))
+                Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 130.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     MenuTile(cards[0], Modifier.weight(1.25f).fillMaxHeight().focusRequester(fr), big = true)
-                    Column(Modifier.weight(3f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-                        Row(Modifier.weight(1.7f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Column(Modifier.weight(3f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Row(Modifier.weight(1.9f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                             MenuTile(cards[1], Modifier.weight(1f).fillMaxHeight())
                             MenuTile(cards[2], Modifier.weight(2.05f).fillMaxHeight())
                         }
-                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                             SmallTile(state.s("replay"), PIcon.REPLAY, Modifier.weight(1f).fillMaxHeight()) { state.go(Screen.LIVE) }
                             SmallTile(state.s("fav"), PIcon.STAR, Modifier.weight(1f).fillMaxHeight()) { state.go(Screen.FAVORITES) }
                             SmallTile(state.s("search"), null, Modifier.weight(1f).fillMaxHeight()) { state.go(Screen.SEARCH) }
@@ -393,11 +393,11 @@ fun HomeScreen(state: AppState) {
                 }
                 val exp = state.account?.expires.orEmpty()
                 val kind = when (state.activePortal?.kind) { PortalKind.MAC -> "MAC Portal"; PortalKind.XTREAM -> "Xtream Codes"; PortalKind.M3U -> "M3U Playlist"; null -> "" }
-                Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 14.dp), horizontalArrangement = Arrangement.Center) {
-                    Text(state.s("exp") + ": ", color = C.text, fontSize = 22.sp)
-                    Text(exp.ifBlank { "—" }, color = C.gold, fontSize = 22.sp)
-                    Text("  ·  Portal: ", color = C.text, fontSize = 22.sp)
-                    Text(kind, color = C.gold, fontSize = 22.sp)
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.Center) {
+                    Text(state.s("exp") + ": ", color = C.text, fontSize = 19.sp, fontFamily = C.condensed)
+                    Text(exp.ifBlank { "—" }, color = C.gold, fontSize = 19.sp, fontFamily = C.condensed)
+                    Text("  ·  Portal: ", color = C.text, fontSize = 19.sp, fontFamily = C.condensed)
+                    Text(kind, color = C.gold, fontSize = 19.sp, fontFamily = C.condensed)
                 }
             } else {
                 LazyVerticalGrid(
@@ -416,8 +416,8 @@ fun HomeScreen(state: AppState) {
                 state.s("exit") to { state.exitAsk = true },
             )
             if (wide) {
-                Row(Modifier.fillMaxWidth().padding(start = 300.dp, end = 300.dp, bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    pills.forEach { (t, f) -> GlossPill(t, f, Modifier.weight(1f), big = true) }
+                Row(Modifier.fillMaxWidth().padding(start = 320.dp, end = 320.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    pills.forEach { (t, f) -> GlossPill(t, f, Modifier.weight(1f), big = false, tv = true) }
                 }
             } else {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -430,76 +430,77 @@ fun HomeScreen(state: AppState) {
     }
 }
 
-/** Glass tile of the IBO-style main menu: frosted glass, gold-to-cyan glowing frame when focused. */
+/** Glass tile of the IBO-style main menu: 3D glass (light top edge, darker bottom), thin gold rim, gold-to-cyan frame when focused. */
 @Composable
-private fun MenuTile(c: CardDef, modifier: Modifier, big: Boolean = false) {
+private fun GlassTileFrame(modifier: Modifier, radius: androidx.compose.ui.unit.Dp, onClick: () -> Unit, content: @Composable (Boolean) -> Unit) {
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
-    val sc by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.04f else 1f, label = "tile")
-    val shape = RoundedCornerShape(if (big) 40.dp else 34.dp)
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.05f else 1f, label = "tile")
+    val shape = RoundedCornerShape(radius)
     Box(
         modifier
-            .graphicsLayer {
-                scaleX = sc; scaleY = sc
-                shadowElevation = if (focused) 60f else 10f
-                this.shape = shape
-                ambientShadowColor = if (focused) Color(0xFFFFD9A0) else Color.Black
-                spotShadowColor = if (focused) Color(0xFF7FE7FF) else Color.Black
-            }
+            .graphicsLayer { scaleX = sc; scaleY = sc }
             .clip(shape)
             .background(
-                if (focused) Brush.verticalGradient(listOf(Color(0xDD4A4A9A), Color(0xDD2A2068)))
-                else Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF))), shape)
-            .border(if (focused) 3.dp else 1.5.dp,
-                if (focused) Brush.linearGradient(listOf(Color(0xFFFFD9A0), Color(0xFFFFF3DC), Color(0xFF7FE7FF), Color(0xFFB9F6FF)))
-                else Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x33FFFFFF), Color(0x55FFFFFF))), shape)
-            .clickable(interactionSource = src, indication = null, onClick = c.go),
+                if (focused) Brush.verticalGradient(listOf(Color(0xF05A5CB8), Color(0xF0322A86), Color(0xF01C1650)))
+                else Brush.verticalGradient(listOf(Color(0x8C4A4E9A), Color(0x8C2A2666), Color(0xA6141036))), shape)
+            .border(if (focused) 2.5.dp else 1.2.dp,
+                if (focused) Brush.linearGradient(listOf(Color(0xFFFFE2B0), Color(0xFFFFF6E4), Color(0xFF8FEAFF), Color(0xFFC9F7FF)))
+                else Brush.verticalGradient(listOf(Color(0xCCF6D79C), Color(0x55E9C48A), Color(0x99B08A4A))), shape)
+            .clickable(interactionSource = src, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.fillMaxWidth().fillMaxHeight(0.35f).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(Color(0x26FFFFFF), Color(0x00FFFFFF)))))
+        // 3D: light falling on the upper half, shade at the bottom, bright top edge
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x33FFFFFF), 0.45f to Color(0x08FFFFFF), 0.46f to Color(0x00FFFFFF), 1f to Color(0x33000000))))
+        Box(Modifier.fillMaxWidth(0.86f).height(1.5.dp).align(Alignment.TopCenter).padding(top = 0.dp)
+            .background(Brush.horizontalGradient(listOf(Color(0x00FFFFFF), Color(0xCCFFFFFF), Color(0x00FFFFFF)))))
+        Box(Modifier.fillMaxWidth(0.6f).height(1.5.dp).align(Alignment.BottomCenter)
+            .background(Brush.horizontalGradient(listOf(Color(0x00F2C887), if (focused) Color(0xFF8FEAFF) else Color(0x99F2C887), Color(0x00F2C887)))))
+        content(focused)
+    }
+}
+
+private val tileTitle = androidx.compose.ui.text.TextStyle(
+    shadow = androidx.compose.ui.graphics.Shadow(Color(0xAA000000), androidx.compose.ui.geometry.Offset(0f, 2f), 6f),
+    letterSpacing = 2.sp,
+)
+
+@Composable
+private fun MenuTile(c: CardDef, modifier: Modifier, big: Boolean = false) {
+    GlassTileFrame(modifier, if (big) 30.dp else 26.dp, c.go) { focused ->
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            PremiumIcon(c.icon, Modifier.size(if (big) 150.dp else 110.dp), c.light, c.dark)
-            Spacer(Modifier.height(if (big) 22.dp else 14.dp))
-            Text(c.title, color = Color(0xFFF6E6C8), fontSize = if (big) 64.sp else 50.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                fontFamily = C.condensed,
-                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 3f), 8f)))
-            if (c.sub.isNotBlank()) Text(c.sub, color = Color(0xFFEDE3D0), fontSize = if (big) 28.sp else 24.sp, maxLines = 1, softWrap = false, fontFamily = C.condensed)
+            PremiumIcon(c.icon, Modifier.size(if (big) 104.dp else 84.dp), c.light, c.dark)
+            Spacer(Modifier.height(if (big) 18.dp else 12.dp))
+            Text(c.title, color = if (focused) Color(0xFFFFF3DC) else Color(0xFFF2DEB8), fontSize = if (big) 38.sp else 32.sp,
+                fontWeight = FontWeight.Normal, fontFamily = BrandFont, maxLines = 1, softWrap = false, style = tileTitle)
+            if (c.sub.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(c.sub, color = Color(0xFFD9CFE8), fontSize = if (big) 20.sp else 18.sp, maxLines = 1, softWrap = false, fontFamily = C.condensed,
+                    style = androidx.compose.ui.text.TextStyle(letterSpacing = 1.sp))
+            }
         }
     }
 }
 
 @Composable
 private fun SmallTile(title: String, icon: PIcon?, modifier: Modifier, onClick: () -> Unit) {
-    val c = CardDef(title, "", icon ?: PIcon.STAR, Color(0xFFF6E2BC), Color(0xFF8A6A3A), Color(0xFFF2C887), onClick)
-    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val focused by src.collectIsFocusedAsState()
-    val sc by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.05f else 1f, label = "small")
-    val shape = RoundedCornerShape(32.dp)
-    Row(
-        modifier
-            .graphicsLayer { scaleX = sc; scaleY = sc; shadowElevation = if (focused) 40f else 8f; this.shape = shape; spotShadowColor = if (focused) Color(0xFF7FE7FF) else Color.Black }
-            .clip(shape)
-            .background(if (focused) Brush.verticalGradient(listOf(Color(0xDD4A4A9A), Color(0xDD2A2068))) else Brush.verticalGradient(listOf(Color(0x33FFFFFF), Color(0x0FFFFFFF))), shape)
-            .border(if (focused) 3.dp else 1.5.dp,
-                if (focused) Brush.linearGradient(listOf(Color(0xFFFFD9A0), Color(0xFFFFF3DC), Color(0xFF7FE7FF)))
-                else Brush.linearGradient(listOf(Color(0x66FFFFFF), Color(0x33FFFFFF), Color(0x55FFFFFF))), shape)
-            .clickable(interactionSource = src, indication = null, onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) PremiumIcon(icon, Modifier.size(58.dp), c.light, c.dark)
-        else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Search, null, tint = Color(0xFFF6E2BC), modifier = Modifier.size(52.dp))
-        Spacer(Modifier.width(18.dp))
-        Text(title, color = Color(0xFFF3EAD8), fontSize = 30.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false, fontFamily = C.condensed)
+    GlassTileFrame(modifier, 22.dp, onClick) { focused ->
+        Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) PremiumIcon(icon, Modifier.size(40.dp), Color(0xFFF6E2BC), Color(0xFF8A6A3A))
+            else androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Search, null, tint = Color(0xFFF2DEB8), modifier = Modifier.size(36.dp))
+            Spacer(Modifier.width(14.dp))
+            Text(title, color = if (focused) Color(0xFFFFF3DC) else Color(0xFFF2DEB8), fontSize = 24.sp, fontWeight = FontWeight.Normal,
+                fontFamily = BrandFont, maxLines = 1, softWrap = false, style = tileTitle)
+        }
     }
 }
 
 /** The glossy navy pill with gold edges used under the cards. */
 @Composable
-fun GlossPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, big: Boolean = false, gold: Boolean = false) {
+fun GlossPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, big: Boolean = false, gold: Boolean = false, tv: Boolean = false) {
     FocusCard(
         onClick = onClick,
-        modifier = modifier.height(if (big) 66.dp else 50.dp),
+        modifier = modifier.height(if (tv) 54.dp else if (big) 66.dp else 50.dp),
         shape = RoundedCornerShape(50),
         background = if (gold) Brush.verticalGradient(listOf(Color(0xFFE7B872), Color(0xFFB07A3A), Color(0xFF8A5A28)))
         else Brush.verticalGradient(listOf(Color(0xCC5A6296), Color(0xCC2A3268), Color(0xDD1C2252))),
@@ -509,7 +510,7 @@ fun GlossPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
             Box(Modifier.fillMaxWidth().height(if (big) 26.dp else 20.dp).background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF))), RoundedCornerShape(50)))
             Box(Modifier.fillMaxWidth(0.7f).height(2.dp).align(Alignment.BottomCenter).padding(bottom = 0.dp)
                 .background(Brush.horizontalGradient(listOf(Color(0x00F2C887), Color(0xFFF2C887), Color(0x00F2C887)))))
-            Text(text, color = C.text, fontSize = if (big) 28.sp else 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+            Text(text, color = C.text, fontSize = if (tv) 21.sp else if (big) 28.sp else 16.sp, fontWeight = if (tv) FontWeight.Normal else FontWeight.Medium, fontFamily = if (tv) C.condensed else null, maxLines = 1, softWrap = false,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = if (big) 12.dp else 2.dp),
                 style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 2f), 4f)))
