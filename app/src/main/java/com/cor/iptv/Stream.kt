@@ -303,6 +303,8 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         Diag.cause(c.name, "$why → $causeFix" + if (lastLoadErr.isNotEmpty() && now - lastLoadErrAt < 15_000) " ($lastLoadErr)" else "")
     }
     private var endedSince = 0L
+    /** This channel started from a link prepared in advance: if that link has gone stale, fetch a fresh one once. */
+    private var prepared = false
     private var startedAt = 0L
     private var firstFrame = false
 
@@ -484,6 +486,12 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                         else -> { recover(diagnose("error", now), error.errorCodeName); return }
                     }
                 }
+                if (prepared && !readyOnce && attempt == 0 && refresher != null) {
+                    prepared = false
+                    Diag.log("Prepared link expired, asking for a new one")
+                    startFresh(0)
+                    return
+                }
                 val cause = error.cause?.message?.take(120) ?: ""
                 lastError = error.errorCodeName + if (cause.isNotBlank()) " · $cause" else ""
                 candidates.getOrNull(attempt)?.let { c ->
@@ -501,6 +509,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         if (released) return
         freezes = 0
         endedSince = 0L
+        prepared = false
         cause = null; causeFix = ""; waitingNet = false
         serverFails = 0; decoderSwaps = 0; softDecoder = false
         loadStart = android.os.SystemClock.elapsedRealtime()
@@ -519,7 +528,8 @@ class StreamController(ctx: Context, private val store: Store? = null) {
             when {
                 p == null -> emptyList()
                 episode != null && series != null -> p.episodeUrls(series, episode)
-                item != null -> p.streamUrls(item)
+                // Channel Engine: use the address prepared while the previous channel played
+                item != null -> ChannelEngine.take(state, item)?.also { prepared = true } ?: p.streamUrls(item)
                 else -> emptyList()
             }
         } catch (e: Exception) {

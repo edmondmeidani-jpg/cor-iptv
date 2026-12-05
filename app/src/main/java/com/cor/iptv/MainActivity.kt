@@ -11,14 +11,15 @@ class CorApplication : android.app.Application(), coil.ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         Diag.init(this)
+        MemoryManager.clearImages = { loader?.memoryCache?.clear() }
+        MemoryManager.start(this)
     }
 
     /** Smart Auto Optimization: when Android is short of memory, drop the cached pictures first. */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
-            loader?.memoryCache?.clear()
-            Diag.log("Low memory (level $level): image cache cleared")
+            MemoryManager.clean("Android low memory (level $level)", severe = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
         }
     }
 

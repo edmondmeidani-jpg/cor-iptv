@@ -70,7 +70,10 @@ data class Episode(
     val cmd: String = "",
 )
 
-data class EpgEntry(val start: String, val title: String)
+data class EpgEntry(val start: String, val title: String, val end: String = "", val startMs: Long = 0L, val endMs: Long = 0L)
+
+/** Formats a unix time (seconds) as HH:mm in this device's time zone. */
+fun epgClock(sec: Long): String = if (sec <= 0) "" else java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(sec * 1000))
 
 data class AccountInfo(val expires: String = "", val status: String = "", val activeCons: String = "", val maxCons: String = "")
 

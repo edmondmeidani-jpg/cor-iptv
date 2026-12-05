@@ -511,7 +511,10 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
     LaunchedEffect(cur?.key) {
         if (cur != null) {
             ctrl.load(state, cur, null, null)
-            epg = runCatching { state.provider()?.epg(cur) ?: emptyList() }.getOrDefault(emptyList())
+            epg = EpgEngine.cached(state, cur) ?: emptyList()
+            epg = EpgEngine.get(state, cur)
+            // guides of the channels around the focused one, ready when you move
+            EpgEngine.prefetch(state, listOfNotNull(list.getOrNull(preview + 1), list.getOrNull(preview - 1)))
         }
     }
     LazyColumn(
@@ -576,8 +579,8 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
             ) {
                 GoldTitle(cur.name, 30, serif = false)
                 val now = epg.firstOrNull()
-                EpgLine(if (now != null) now.start + " - " + now.title + " • Live" else state.s("epgGuide") + ": —", true)
-                epg.drop(1).take(2).forEach { e -> EpgLine(e.start + " - " + e.title, false) }
+                EpgLine(if (now != null) EpgEngine.label(now) + " • Live" else state.s("epgGuide") + ": —", true)
+                epg.drop(1).take(2).forEach { e -> EpgLine(EpgEngine.label(e), false) }
             }
             Text(state.s("liveHint"), color = C.dim, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp))
         }

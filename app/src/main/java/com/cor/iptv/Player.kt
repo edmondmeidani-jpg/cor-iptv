@@ -146,7 +146,10 @@ fun PlayerScreen(state: AppState) {
             if (ok) { state.back(); return@LaunchedEffect }
             state.toast = state.s("extMissing")
         }
+        MemoryManager.check(ctx, "channel")
         ctrl.load(state, item, series, episode)
+        // Channel Engine: once this channel runs, get the next and previous ones ready
+        if (isLive) { delay(2_500); ChannelEngine.prepareAround(state) }
     }
 
     // Full screen: hide the system bars; on phones turn to landscape while watching.
@@ -184,7 +187,12 @@ fun PlayerScreen(state: AppState) {
     }
     LaunchedEffect(mediaKey) {
         if (item != null && isLive) {
-            epg = runCatching { state.provider()?.epg(item) ?: emptyList() }.getOrDefault(emptyList())
+            epg = EpgEngine.cached(state, item) ?: emptyList()
+            // keep the guide current: the programme that just ended drops off by itself
+            while (true) {
+                epg = EpgEngine.get(state, item)
+                delay(60_000)
+            }
         }
     }
     LaunchedEffect(overlay, overlayTick) {
@@ -361,7 +369,7 @@ fun PlayerScreen(state: AppState) {
                             .glassPanel(22.dp).background(Color(0xB30E1640)).padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        epg.take(6).forEachIndexed { i, e -> EpgLine(e.start + " - " + e.title, i == 0) }
+                        epg.take(8).forEachIndexed { i, e -> EpgLine(EpgEngine.label(e), i == 0) }
                     }
                 }
                 // bottom glass bar (hidden while the error card with its own buttons is shown)
@@ -393,13 +401,13 @@ fun PlayerScreen(state: AppState) {
                             GoldTitle(title, if (big) 40 else 20, serif = false)
                         }
                         val sub = when {
-                            isLive && epg.isNotEmpty() -> epg.first().start + " - " + epg.first().title + " • LIVE"
+                            isLive && epg.isNotEmpty() -> EpgEngine.label(epg.first()) + " • LIVE"
                             isLive -> "LIVE"
                             dur > 0 -> fmtTime(pos) + " / " + fmtTime(dur)
                             else -> ""
                         }
                         if (sub.isNotBlank()) Text(sub, color = C.text, fontSize = if (big) 30.sp else 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val frac = if (!isLive && dur > 0) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else if (isLive) 0.7f else 0f
+                        val frac = if (!isLive && dur > 0) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else if (isLive) epg.firstOrNull()?.let { EpgEngine.progress(it) }?.takeIf { it >= 0f } ?: 0f else 0f
                         Box(Modifier.fillMaxWidth().height(if (big) 16.dp else 8.dp).clip(RoundedCornerShape(50)).background(Color(0x55101840)).border(1.dp, Color(0x66F2C887), RoundedCornerShape(50))) {
                             Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFF3A7BE0), Color(0xFF5A9BFF), Color(0xFFF2C887), Color(0xFFE2B067))), RoundedCornerShape(50)))
                         }
@@ -635,6 +643,9 @@ private fun SmartPanel(state: AppState, ctrl: StreamController) {
         "📉 " + state.s("droppedFrames") + ": " + e.dropped + " · " + state.s("stalls") + ": " + e.rebuffers,
         "🔁 " + state.s("reconnect") + ": " + e.reconnects + " · " + state.s("errors") + ": " + e.errors,
         "🎚 " + state.s("resolution") + ": " + (ctrl.exo.videoFormat?.height?.let { "${it}p" } ?: "—") + (if (e.capHeight > 0) " (max ${e.capHeight}p)" else ""),
+        "📺 Channel Engine: " + ChannelEngine.ready + " ready · " + ChannelEngine.hits + " instant · start " + Diag.lastStartup + " ms",
+        "🗓 EPG Engine: " + EpgEngine.size + " guides · " + EpgEngine.hits + " from cache",
+        "🧹 Memory Manager: heap " + MemoryManager.heapPct + "% · " + MemoryManager.cleans + " × · " + MemoryManager.lastFreedMb + " MB",
     ) + (ctrl.lastDiag?.let { (c, fix) -> listOf("🩺 " + state.s("freezeCause") + ": " + state.s(c.key) + " → " + state.s(fix) + " (" + ctrl.diagCount + ")") } ?: emptyList()) +
         (if (e.lastAction.isNotBlank()) listOf("⚡ " + e.lastAction) else emptyList())
     Column(Modifier.fillMaxWidth().background(Color(0x33000000), RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

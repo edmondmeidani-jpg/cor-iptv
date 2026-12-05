@@ -73,7 +73,7 @@ fun CorApp(store: Store, onExit: () -> Unit) {
 
 @Composable
 private fun CorAppContent(store: Store, onExit: () -> Unit) {
-    val state = remember { AppState(store) }
+    val state = remember { AppState(store).also { MemoryManager.state = it } }
     LaunchedEffect(Unit) { Diag.firstScreen() }
     MaterialTheme(colorScheme = darkColorScheme(primary = C.gold, background = Color(0xFF0E1640), surface = Color(0xFF1A1248)), typography = premiumTypography()) {
         Box(Modifier.fillMaxSize().background(C.bg)) {

@@ -249,12 +249,15 @@ class XtreamProvider(private val p: Portal) : Provider {
         bases().map { b -> "$b/series/${u()}/${ep.id}.${ep.extension.ifBlank { "mp4" }}" }
 
     override suspend fun epg(item: Item): List<EpgEntry> {
-        val o = JSONObject(Net.get(api("get_short_epg", "&stream_id=" + item.id + "&limit=5")))
+        val o = JSONObject(Net.get(api("get_short_epg", "&stream_id=" + item.id + "&limit=10")))
         return o.optJSONArray("epg_listings").objects().map {
             val t = it.optString("title")
             val title = runCatching { String(Base64.decode(t, Base64.DEFAULT)) }.getOrDefault(t)
-            val start = it.optString("start").let { s -> if (s.length >= 16) s.substring(11, 16) else s }
-            EpgEntry(start, title)
+            val s = it.optString("start_timestamp").toLongOrNull() ?: 0L
+            val e = it.optString("stop_timestamp").toLongOrNull() ?: 0L
+            // times in this device's time zone when the portal gives timestamps
+            val start = if (s > 0) epgClock(s) else it.optString("start").let { x -> if (x.length >= 16) x.substring(11, 16) else x }
+            EpgEntry(start, title, epgClock(e), s * 1000, e * 1000)
         }
     }
 }
@@ -412,10 +415,13 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
         listOf(link("vod", ep.cmd, "&series=" + ep.number))
 
     override suspend fun epg(item: Item): List<EpgEntry> {
-        val arr = call("type=itv&action=get_short_epg&ch_id=" + Providers.enc(item.id) + "&size=5").optJSONArray("js")
+        val arr = call("type=itv&action=get_short_epg&ch_id=" + Providers.enc(item.id) + "&size=10").optJSONArray("js")
         return arr.objects().map {
-            val t = it.optString("t_time").ifBlank { it.optString("time").let { s -> if (s.length >= 16) s.substring(11, 16) else s } }
-            EpgEntry(t, it.optString("name"))
+            val s = it.optLong("start_timestamp", 0L)
+            val e = it.optLong("stop_timestamp", 0L)
+            val t = if (s > 0) epgClock(s) else it.optString("t_time").ifBlank { it.optString("time").let { x -> if (x.length >= 16) x.substring(11, 16) else x } }
+            val end = if (e > 0) epgClock(e) else it.optString("t_time_to")
+            EpgEntry(t, it.optString("name"), end, s * 1000, e * 1000)
         }
     }
 }
