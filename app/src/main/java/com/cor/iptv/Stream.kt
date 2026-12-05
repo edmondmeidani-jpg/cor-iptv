@@ -68,9 +68,9 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     // Start fast (0.5 s), then keep a buffer that depends on the "Buffer" option (Smart = chosen by the engine).
     private val smartProfile = if (bufMode == 3) engine.profile() else null
     private val bufferMs = when (bufMode) {
-        0 -> intArrayOf(5_000, 20_000, 500, 1_500)
+        0 -> intArrayOf(8_000, 25_000, 500, 3_000)
         2 -> intArrayOf(30_000, 120_000, 1_000, 5_000)
-        1 -> intArrayOf(15_000, 60_000, 500, 3_000)
+        1 -> intArrayOf(15_000, 60_000, 500, 5_000)
         else -> intArrayOf(smartProfile!!.minMs, smartProfile.maxMs, smartProfile.startMs, smartProfile.afterStallMs)
     }
     val exo: ExoPlayer = ExoPlayer.Builder(ctx)
@@ -164,6 +164,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     private var lastPos = -1L
     private var posStillSince = 0L
     private var freezes = 0
+    private var endedSince = 0L
     private var startedAt = 0L
     private var firstFrame = false
 
@@ -194,7 +195,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
             val now = android.os.SystemClock.elapsedRealtime()
             if (candidates.isNotEmpty() && !failed && exo.playbackState == Player.STATE_BUFFERING && bufferingSince > 0) {
                 val stuck = now - bufferingSince
-                if (readyOnce && autoReconnect && stuck > 12_000) {
+                if (readyOnce && autoReconnect && stuck > 8_000) {
                     // was playing, now frozen: reconnect to the same address
                     bufferingSince = now
                     startFresh(attempt, keepReady = true)
@@ -204,6 +205,13 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                     startFresh(attempt + 1)
                 }
             }
+            // The server closed the live stream (state ENDED) or the player fell idle on its own:
+            // the last picture would stay frozen forever, so reconnect.
+            if (candidates.isNotEmpty() && !failed && readyOnce && autoReconnect && exo.playWhenReady &&
+                (exo.playbackState == Player.STATE_ENDED || exo.playbackState == Player.STATE_IDLE)) {
+                if (endedSince == 0L) endedSince = now
+                else if (now - endedSince > 3_000) { endedSince = 0L; recoverFrozen(now, "stream closed by server") }
+            } else endedSince = 0L
             checkFrozen(now)
             main.postDelayed(this, 2_000)
         }
@@ -230,12 +238,12 @@ class StreamController(ctx: Context, private val store: Store? = null) {
             counters.ensureUpdated()
             val f = counters.renderedOutputBufferCount
             if (f != lastFrames) { lastFrames = f; framesStillSince = now }
-            else if (framesStillSince > 0 && now - framesStillSince > 6_000) { recoverFrozen(now, "picture frozen"); return }
+            else if (framesStillSince > 0 && now - framesStillSince > 5_000) { recoverFrozen(now, "picture frozen"); return }
         }
         // 3) the clock stopped (sound and picture both stuck)
         val p = exo.currentPosition
         if (p != lastPos) { lastPos = p; posStillSince = now }
-        else if (posStillSince > 0 && now - posStillSince > 8_000) recoverFrozen(now, "playback stuck")
+        else if (posStillSince > 0 && now - posStillSince > 6_000) recoverFrozen(now, "playback stuck")
     }
 
     private fun recoverFrozen(now: Long, why: String) {
@@ -275,6 +283,12 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         watchNetwork()
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(st: Int) {
+                if (st == Player.STATE_ENDED && readyOnce && autoReconnect && !released && candidates.isNotEmpty()) {
+                    // live channels never "end": the server dropped the connection, so open it again right away
+                    Diag.log("Stream ended by server, reconnecting")
+                    engine.lastAction = "server closed → reconnect"
+                    main.post { if (!released) recoverFrozen(android.os.SystemClock.elapsedRealtime(), "stream ended") }
+                }
                 buffering = st == Player.STATE_BUFFERING || (st == Player.STATE_IDLE && !failed)
                 if (st == Player.STATE_BUFFERING && readyOnce && bufferingSince == 0L && bufMode == 3) {
                     val cap = engine.onStall(exo.videoFormat?.height ?: 0)
@@ -344,6 +358,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     suspend fun load(state: AppState, item: Item?, series: Item?, episode: Episode?) {
         if (released) return
         freezes = 0
+        endedSince = 0L
         loadStart = android.os.SystemClock.elapsedRealtime()
         loadName = episode?.title ?: item?.name ?: ""
         stallStart = 0L

@@ -44,9 +44,9 @@ class SmartEngine(private val ctx: Context) {
         val totalGb = ramTotalMb / 1024.0
         val lowRam = (ctx.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
         var p = when {
-            lowRam || totalGb in 0.01..1.6 -> Profile(8_000, 30_000, 500, 2_500, 32 * 1024 * 1024, "RAM ≤ 1.5 GB")
-            totalGb < 3.0 -> Profile(15_000, 60_000, 500, 3_000, 64 * 1024 * 1024, "RAM ≤ 3 GB")
-            else -> Profile(25_000, 90_000, 500, 3_000, 128 * 1024 * 1024, "RAM > 3 GB")
+            lowRam || totalGb in 0.01..1.6 -> Profile(10_000, 30_000, 500, 4_000, 32 * 1024 * 1024, "RAM ≤ 1.5 GB")
+            totalGb < 3.0 -> Profile(15_000, 60_000, 500, 5_000, 64 * 1024 * 1024, "RAM ≤ 3 GB")
+            else -> Profile(25_000, 90_000, 500, 5_000, 128 * 1024 * 1024, "RAM > 3 GB")
         }
         // Mobile data or a weak Wi-Fi: keep more in reserve and refill a bit more after a stall.
         if (network.startsWith("Mobile") || (bandwidthKbps in 1..8_000)) {
