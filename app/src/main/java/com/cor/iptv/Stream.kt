@@ -68,6 +68,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     // Start fast (0.5 s), then keep a buffer that depends on the "Buffer" option (Smart = chosen by the engine).
     private val smartProfile = if (bufMode == 3) engine.profile() else null
     private val bufferMs = when (bufMode) {
+        4 -> intArrayOf(2_000, 30_000, 250, 1_000)   // minimal: picture as soon as a quarter second is in
         0 -> intArrayOf(8_000, 25_000, 500, 3_000)
         2 -> intArrayOf(30_000, 120_000, 1_000, 5_000)
         1 -> intArrayOf(15_000, 60_000, 500, 5_000)
@@ -89,6 +90,10 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     private val appCtx = ctx.applicationContext
 
     init {
+        // Tunneled playback (Android TV): video goes straight from the decoder to the screen, smoother and lower delay
+        (exo.trackSelector as? androidx.media3.exoplayer.trackselection.DefaultTrackSelector)?.let { ts ->
+            ts.setParameters(ts.buildUponParameters().setTunnelingEnabled(store?.tunnel == true))
+        }
         applyTrackPrefs()
         if (store?.afr == true) exo.videoChangeFrameRateStrategy = androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
         else exo.videoChangeFrameRateStrategy = androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
@@ -625,7 +630,14 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         // learned from earlier channels of this portal: start straight in keyframe mode (no 3-6 s black wait)
         allowNonIdr = item?.section == Section.LIVE && state.store.nonIdr(portalId)
         val known = Recipes.get(portalId, state.store)
-        val ordered = list.distinct().let { l -> if (known == null) l else l.filter { it.recipe == known } + l.filter { it.recipe != known } }
+        val learned = list.distinct().let { l -> if (known == null) l else l.filter { it.recipe == known } + l.filter { it.recipe != known } }
+        // Stream format chosen in the settings (like TiviMate): MPEG-TS or HLS first
+        fun isHls(c: StreamTry) = c.mime == MimeTypes.APPLICATION_M3U8 || c.url.contains(".m3u8")
+        val ordered = when (state.store.streamFmt) {
+            1 -> learned.sortedBy { if (isHls(it)) 1 else 0 }
+            2 -> learned.sortedBy { if (isHls(it)) 0 else 1 }
+            else -> learned
+        }
         onWorked = { r -> Recipes.put(portalId, state.store, r) }
         candidates = ordered
         total = candidates.size

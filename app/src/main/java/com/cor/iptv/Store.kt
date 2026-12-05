@@ -50,6 +50,9 @@ class Store(context: Context) {
     /** 0 = auto, otherwise the highest picture height allowed (2160, 1080, 720, 480). */
     var maxRes: Int get() = i("maxRes", 0); set(v) = p.edit().putInt("maxRes", v).apply()
     var afr: Boolean get() = b("afr", false); set(v) = p.edit().putBoolean("afr", v).apply()
+    /** TiviMate-style playback options. */
+    var tunnel: Boolean get() = b("tunnel", false); set(v) = p.edit().putBoolean("tunnel", v).apply()
+    var streamFmt: Int get() = i("fmt", 0); set(v) = p.edit().putInt("fmt", v).apply()
     /** 0 fit, 1 zoom, 2 stretch, 3 16:9, 4 4:3 */
     var aspect: Int get() = i("aspect", 0); set(v) = p.edit().putInt("aspect", v).apply()
     /** 0 small, 1 normal, 2 large, 3 smart (automatic, default) */
