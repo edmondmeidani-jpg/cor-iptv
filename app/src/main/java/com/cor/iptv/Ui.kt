@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -107,10 +108,12 @@ fun Modifier.glassPanel(radius: Dp = 26.dp, rimAlpha: Float = 1f): Modifier {
 private fun Modifier.graphicsAlpha(a: Float): Modifier = if (a >= 1f) this else this
 
 /** A focusable, clickable card that lights up when selected with the remote. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FocusCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     shape: RoundedCornerShape = RoundedCornerShape(16.dp),
     background: Brush? = null,
     selected: Boolean = false,
@@ -145,7 +148,10 @@ fun FocusCard(
             .then(bgMod)
             .then(if (focused) Modifier.background(Color(0x22FFE7B8), shape) else Modifier)
             .then(borderMod)
-            .clickable(interactionSource = src, indication = null, onClick = onClick),
+            .then(
+                if (onLongClick != null) Modifier.combinedClickable(interactionSource = src, indication = null, onLongClick = onLongClick, onClick = onClick)
+                else Modifier.clickable(interactionSource = src, indication = null, onClick = onClick)
+            ),
     ) { content() }
 }
 

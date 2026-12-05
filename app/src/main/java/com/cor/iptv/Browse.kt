@@ -49,6 +49,7 @@ import coil.compose.AsyncImage
 import androidx.compose.foundation.border
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.focus.onFocusChanged
+import kotlinx.coroutines.delay
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
@@ -500,6 +501,9 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var preview by remember(list) { mutableIntStateOf(0) }
+    // The preview follows the remote: stop on a channel for a moment and it plays on the right.
+    var focusedIdx by remember(list) { mutableIntStateOf(0) }
+    LaunchedEffect(focusedIdx) { delay(650); preview = focusedIdx }
     val ctrl = remember { StreamController(ctx, state.store) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { ctrl.release() } }
     val cur = list.getOrNull(preview)
@@ -520,8 +524,10 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
                 Text(if (ch.number > 0) ch.number.toString() else (i + 1).toString(), color = C.gold, fontSize = 32.sp, fontWeight = FontWeight.Normal,
                     maxLines = 1, modifier = Modifier.width(70.dp).padding(start = 10.dp))
                 FocusCard(
-                    onClick = { if (on) state.play(list, i) else preview = i },
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    // OK = full screen at once; hold OK = add / remove from favourites.
+                    onClick = { state.play(list, i) },
+                    onLongClick = { state.toggleFav(ch); state.toast = if (state.isFav(ch)) "★ " + state.s("addFav") else state.s("removeFav") },
+                    modifier = Modifier.weight(1f).fillMaxHeight().onFocusChanged { if (it.isFocused) focusedIdx = i },
                     shape = RoundedCornerShape(14.dp),
                     background = if (on) Brush.horizontalGradient(listOf(Color(0x80C99A5B), Color(0x404A5290), Color(0x264A5290))) else Brush.horizontalGradient(listOf(Color(0x40303A78), Color(0x26303A78))),
                     focusScale = 1.02f,
@@ -573,8 +579,7 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
                 EpgLine(if (now != null) now.start + " - " + now.title + " • Live" else state.s("epgGuide") + ": —", true)
                 epg.drop(1).take(2).forEach { e -> EpgLine(e.start + " - " + e.title, false) }
             }
-            GlossPill(state.s("fullScreen"), { state.play(list, preview) }, Modifier.fillMaxWidth(), big = true)
-            GlossPill(if (state.isFav(cur)) state.s("removeFav") else state.s("addFav"), { state.toggleFav(cur) }, Modifier.fillMaxWidth(), big = true)
+            Text(state.s("liveHint"), color = C.dim, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp))
         }
     }
 }

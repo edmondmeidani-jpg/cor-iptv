@@ -38,6 +38,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -134,7 +135,9 @@ fun PlayerScreen(state: AppState) {
     val exo = ctrl.exo
     val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp
     val drawerW = if (screenW > 900.dp) 380.dp else (screenW * 0.42f).coerceIn(240.dp, 340.dp)
-    val drawerOn = isLive && state.playList.size > 1
+    val drawerOn = isLive && state.playList.isNotEmpty()
+    // On TVs the countries are a column next to the channels; on phones they are chips above them.
+    val catW = if (screenW > 900.dp) 260.dp else 0.dp
 
     LaunchedEffect(mediaKey) {
         // External player chosen in the settings: hand the stream over and come back to the list.
@@ -218,8 +221,19 @@ fun PlayerScreen(state: AppState) {
         overlayTick++
     }
 
+    var backEaten by remember { mutableStateOf(false) }
     Box(
         Modifier.fillMaxSize().background(Color.Black)
+            .onPreviewKeyEvent { ev ->
+                if (ev.key.nativeKeyCode != AKeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
+                if (ev.type == KeyEventType.KeyDown && overlay) {
+                    overlay = false; backEaten = true
+                    runCatching { focus.requestFocus() }
+                    true
+                } else if (ev.type == KeyEventType.KeyUp && backEaten) {
+                    backEaten = false; true
+                } else false
+            }
             .focusRequester(focus)
             .focusable()
             .onKeyEvent { ev ->
@@ -251,6 +265,7 @@ fun PlayerScreen(state: AppState) {
                         overlay = true; overlayTick++; true
                     }
                     AKeyEvent.KEYCODE_DPAD_LEFT, AKeyEvent.KEYCODE_MEDIA_REWIND -> {
+                        // live: ◀ opens the channel list with all the countries
                         if (!isLive) exo.seekTo((exo.currentPosition - 10_000).coerceAtLeast(0))
                         overlay = true; overlayTick++; true
                     }
@@ -306,7 +321,7 @@ fun PlayerScreen(state: AppState) {
         }
 
         if (overlay && !Pip.active) {
-            val left = if (drawerOn) drawerW + 16.dp else 0.dp
+            val left = if (drawerOn) drawerW + catW + 16.dp else 0.dp
             var clock by remember { mutableStateOf("") }
             LaunchedEffect(Unit) { while (true) { clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date()); delay(10_000) } }
             BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -329,7 +344,10 @@ fun PlayerScreen(state: AppState) {
                     Text(clock, color = C.text, fontSize = if (big) 38.sp else 22.sp)
                 }
                 if (drawerOn) {
-                    ChannelDrawer(state, drawerW, onPick = { i -> state.playIndex = i; overlayTick++ }, onTouch = { overlayTick++ })
+                    ChannelDrawer(state, drawerW, catW, onPick = { l, i ->
+                        if (l !== state.playList) state.playList = l
+                        state.playIndex = i; overlayTick++
+                    }, onTouch = { overlayTick++ })
                 }
                 // EPG list above the bar
                 if (showEpg && epg.isNotEmpty()) {
@@ -620,33 +638,83 @@ private fun SmartPanel(state: AppState, ctrl: StreamController) {
 
 fun aspectNames(state: AppState) = listOf(state.s("aFit"), "Zoom", state.s("aStretch"), "16:9", "4:3")
 
-/** Channel list on the left of the player: tap the screen, pick another channel. */
+/** Channel list on the left of the player, with every country: ◀ goes to the countries, OK picks. */
 @Composable
-private fun ChannelDrawer(state: AppState, w: androidx.compose.ui.unit.Dp, onPick: (Int) -> Unit, onTouch: () -> Unit) {
-    val list = state.playList
-    val cur = state.playIndex
+private fun ChannelDrawer(state: AppState, w: androidx.compose.ui.unit.Dp, catW: androidx.compose.ui.unit.Dp, onPick: (List<Item>, Int) -> Unit, onTouch: () -> Unit) {
+    LaunchedEffect(Unit) {
+        if (state.categories[Section.LIVE] == null) {
+            runCatching { state.provider()?.categories(Section.LIVE)?.let { state.categories[Section.LIVE] = it } }
+        }
+    }
+    val cats = state.categories[Section.LIVE].orEmpty()
+    val playing = state.playList
+    val curCat = playing.getOrNull(state.playIndex)?.categoryId.orEmpty()
+    var viewCat by remember { mutableStateOf(curCat) }
+    val showingPlaying = viewCat.isEmpty() || viewCat == curCat
+    val list: List<Item>? = if (showingPlaying) playing else state.items[Section.LIVE.name + "|" + viewCat]
+    LaunchedEffect(viewCat) {
+        if (!showingPlaying && state.items[Section.LIVE.name + "|" + viewCat] == null) runCatching { loadItems(state, Section.LIVE, viewCat) }
+    }
+    val cur = if (showingPlaying) state.playIndex else -1
     val ls = rememberLazyListState(initialFirstVisibleItemIndex = (cur - 3).coerceAtLeast(0))
     val fr = remember { FocusRequester() }
-    LaunchedEffect(cur) {
+    LaunchedEffect(cur, viewCat, list?.size) {
         runCatching { ls.scrollToItem((cur - 3).coerceAtLeast(0)) }
         delay(150)
         runCatching { fr.requestFocus() }
     }
     LaunchedEffect(ls.isScrollInProgress) { if (ls.isScrollInProgress) onTouch() }
-    Box(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.width(w).fillMaxHeight()
-                .background(Brush.verticalGradient(listOf(Color(0xFF1E2660), Color(0xFF141A44), Color(0xFF12283A))), RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
-                .border(1.5.dp, C.rim, RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
-                .padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 10.dp),
-        ) {
-            Text(state.s("live") + " · " + list.size, color = C.gold, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
-            LazyColumn(state = ls, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val panel = Modifier.fillMaxHeight()
+        .background(Brush.verticalGradient(listOf(Color(0xFF1E2660), Color(0xFF141A44), Color(0xFF12283A))))
+        .border(1.5.dp, C.rim, RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
+    fun pickCat(c: Category) { if (state.isLocked(c)) state.requirePin { viewCat = c.id } else viewCat = c.id; onTouch() }
+    @Composable
+    fun catLabel(c: Category) = (if (c.isAdult && state.store.parental) "🔒 " else flagFor(c.name) + "  ") + c.name
+
+    Row(Modifier.fillMaxHeight()) {
+        if (catW > 0.dp && cats.isNotEmpty()) {
+            // countries column (TV)
+            Column(panel.width(catW).padding(start = 10.dp, end = 8.dp, top = 14.dp, bottom = 10.dp)) {
+                Text(state.s("allCountries") + " · " + cats.size, color = C.gold, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
+                val cs = rememberLazyListState(initialFirstVisibleItemIndex = (cats.indexOfFirst { it.id == viewCat } - 3).coerceAtLeast(0))
+                LazyColumn(state = cs, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    itemsIndexed(cats, key = { _, c -> c.id }) { _, c ->
+                        val on = c.id == viewCat || (viewCat.isEmpty() && c.id == curCat)
+                        FocusCard(
+                            onClick = { pickCat(c) },
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            background = if (on) Brush.horizontalGradient(listOf(Color(0xFFB07A3A), Color(0xFF5A4A80))) else Brush.horizontalGradient(listOf(Color(0xFF283068), Color(0xFF1C2252))),
+                            focusScale = 1.03f,
+                        ) {
+                            Box(Modifier.fillMaxSize().padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+                                Text(catLabel(c), color = C.text, fontSize = 15.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Column(panel.width(w).padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 10.dp)) {
+            if (catW == 0.dp && cats.isNotEmpty()) {
+                // countries as chips (phone)
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                    itemsIndexed(cats, key = { _, c -> c.id }) { _, c ->
+                        val on = c.id == viewCat || (viewCat.isEmpty() && c.id == curCat)
+                        Pill(catLabel(c), onClick = { pickCat(c) }, primary = on)
+                    }
+                }
+            }
+            val catName = cats.firstOrNull { it.id == (viewCat.ifEmpty { curCat }) }?.name ?: state.s("live")
+            Text(catName + " · " + (list?.size ?: 0), color = C.gold, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
+            if (list == null) {
+                Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator(color = C.gold) }
+            } else LazyColumn(state = ls, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(list, key = { _, it -> it.key }) { i, ch ->
                     val on = i == cur
                     FocusCard(
-                        onClick = { onPick(i) },
-                        modifier = (if (on) Modifier.focusRequester(fr) else Modifier).fillMaxWidth().height(54.dp),
+                        onClick = { onPick(list, i) },
+                        modifier = (if (on || (cur < 0 && i == 0)) Modifier.focusRequester(fr) else Modifier).fillMaxWidth().height(54.dp),
                         shape = RoundedCornerShape(14.dp),
                         background = if (on) Brush.horizontalGradient(listOf(Color(0xFFB07A3A), Color(0xFF5A4A80))) else Brush.horizontalGradient(listOf(Color(0xFF283068), Color(0xFF1C2252))),
                         selected = on,

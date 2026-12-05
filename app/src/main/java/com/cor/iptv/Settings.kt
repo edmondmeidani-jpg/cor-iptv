@@ -137,7 +137,7 @@ fun SettingsScreen(state: AppState) {
             )
         }
         else -> listOf(
-            Tile("COR IPTV PREMIUM", state.s("version") + " 1.7.3", wide = true),
+            Tile("COR IPTV PREMIUM", state.s("version") + " 1.7.4", wide = true),
             Tile(state.s("about"), "ⓘ") { info = state.s("about") to state.s("aboutTxt") },
             Tile(state.s("privacy"), "ⓘ", wide = true) { info = state.s("privacy") to state.s("privacyTxt") },
             Tile(state.s("exit"), "›", valueColor = Color(0xFFFF8A96)) { state.exitAsk = true },
