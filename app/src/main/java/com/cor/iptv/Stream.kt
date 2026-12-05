@@ -305,6 +305,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     private var endedSince = 0L
     /** This channel started from a link prepared in advance: if that link has gone stale, fetch a fresh one once. */
     private var prepared = false
+    private var freshTries = 0
     private var startedAt = 0L
     private var firstFrame = false
 
@@ -486,6 +487,14 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                         else -> { recover(diagnose("error", now), error.errorCodeName); return }
                     }
                 }
+                // MAC portal refused this link (expired / session closed): ask the portal for a new one before trying other ways
+                val httpRefused = Regex("(401|403|404|444|458|509|5\\d\\d)").containsMatchIn(lastLoadErr) && android.os.SystemClock.elapsedRealtime() - lastLoadErrAt < 10_000
+                if (!readyOnce && refresher != null && httpRefused && freshTries < 2) {
+                    freshTries++
+                    Diag.log("Portal refused the link ($lastLoadErr), asking for a new one")
+                    main.postDelayed({ if (!released) startFresh(attempt) }, 400L * freshTries)
+                    return
+                }
                 if (prepared && !readyOnce && attempt == 0 && refresher != null) {
                     prepared = false
                     Diag.log("Prepared link expired, asking for a new one")
@@ -510,6 +519,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         freezes = 0
         endedSince = 0L
         prepared = false
+        freshTries = 0
         cause = null; causeFix = ""; waitingNet = false
         serverFails = 0; decoderSwaps = 0; softDecoder = false
         loadStart = android.os.SystemClock.elapsedRealtime()

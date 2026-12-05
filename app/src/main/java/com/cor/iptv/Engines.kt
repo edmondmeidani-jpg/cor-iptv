@@ -119,6 +119,9 @@ object ChannelEngine {
             .filter { it.section == Section.LIVE && it.key != list.getOrNull(i)?.key }
         val mac = state.activePortal?.kind == PortalKind.MAC
         EpgEngine.prefetch(state, around)
+        // MAC portals: asking for a link to another channel ends the current stream session on many servers
+        // (the next open then fails with 444 / 403). Only the guide is prepared there, never links.
+        if (mac) return
         // MAC links are personal and short-lived: only prepare the next and previous channel.
         (if (mac) around.take(2) else around).forEach { item ->
             engineScope.launch {
