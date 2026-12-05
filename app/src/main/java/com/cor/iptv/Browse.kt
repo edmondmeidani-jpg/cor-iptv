@@ -63,8 +63,15 @@ private fun cacheKey(section: Section, cat: String) = section.name + "|" + cat
 suspend fun loadItems(state: AppState, section: Section, cat: String): List<Item> {
     val key = cacheKey(section, cat)
     state.items[key]?.let { return it }
+    // Live: once the full list is here, a country / category is only a filter of it (no new download)
+    if (section == Section.LIVE && cat != ALL) {
+        state.items[cacheKey(section, ALL)]?.let { all ->
+            val l = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { all.filter { it.categoryId == cat } }
+            if (l.isNotEmpty()) { state.items[key] = l; return l }
+        }
+    }
     val p = state.provider() ?: return emptyList()
-    val list = p.items(section, cat)
+    val list = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { p.items(section, cat) }
     state.items[key] = list
     return list
 }

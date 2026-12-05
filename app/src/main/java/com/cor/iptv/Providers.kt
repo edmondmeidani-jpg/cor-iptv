@@ -1,5 +1,8 @@
 package com.cor.iptv
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.async
+
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -279,6 +282,8 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
     }
     private var endpoint: String? = null
     private var token: String = ""
+    private var liveAll: List<Item>? = null
+    private val liveMutex = kotlinx.coroutines.sync.Mutex()
 
     override fun playHeaders(): Map<String, String> = headers() - "Authorization"
 
@@ -349,35 +354,43 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
 
     override suspend fun items(section: Section, categoryId: String): List<Item> {
         if (section == Section.LIVE) {
-            val data = call("type=itv&action=get_all_channels").optJSONObject("js")?.optJSONArray("data").objects()
-            val all = data.map {
-                Item(
-                    id = it.optString("id"), name = it.optString("name"), section = section,
-                    categoryId = it.optString("tv_genre_id"), logo = it.optString("logo"),
-                    number = it.optInt("number", 0), cmd = it.optString("cmd"),
-                )
+            // The full channel list is big (thousands of channels): download it ONCE and keep it;
+            // every country / category afterwards is just a filter, so it opens at once.
+            val all = liveMutex.withLock {
+                liveAll ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    val data = call("type=itv&action=get_all_channels").optJSONObject("js")?.optJSONArray("data").objects()
+                    Providers.sortByNumber(data.map {
+                        Item(
+                            id = it.optString("id"), name = it.optString("name"), section = section,
+                            categoryId = it.optString("tv_genre_id"), logo = it.optString("logo"),
+                            number = it.optInt("number", 0), cmd = it.optString("cmd"),
+                        )
+                    })
+                }.also { liveAll = it }
             }
-            return Providers.sortByNumber(if (categoryId == "*") all else all.filter { it.categoryId == categoryId })
+            return if (categoryId == "*") all else all.filter { it.categoryId == categoryId }
         }
         val type = if (section == Section.MOVIES) "vod" else "series"
         val cat = if (categoryId == "*") "*" else categoryId
+        fun conv(o: JSONObject) = Item(
+            id = o.optString("id"), name = o.optString("name"), section = section,
+            categoryId = categoryId, logo = o.optString("screenshot_uri"),
+            rating = Providers.rating(o.optString("rating_imdb")), plot = o.optString("description"), cmd = o.optString("cmd"),
+            year = Providers.year(o.optString("name"), o.optString("year")),
+        )
+        fun q(page: Int) = "type=$type&action=get_ordered_list&category=" + Providers.enc(cat) + "&sortby=added&p=$page"
+        // first page tells how many pages there are; the next ones are fetched all at the same time
+        val first = call(q(1)).optJSONObject("js") ?: return emptyList()
         val out = ArrayList<Item>()
-        var page = 1
-        while (page <= 8) {
-            val js = call("type=$type&action=get_ordered_list&category=" + Providers.enc(cat) + "&sortby=added&p=$page").optJSONObject("js") ?: break
-            val data = js.optJSONArray("data").objects()
-            data.forEach {
-                out += Item(
-                    id = it.optString("id"), name = it.optString("name"), section = section,
-                    categoryId = categoryId, logo = it.optString("screenshot_uri"),
-                    rating = Providers.rating(it.optString("rating_imdb")), plot = it.optString("description"), cmd = it.optString("cmd"),
-                    year = Providers.year(it.optString("name"), it.optString("year")),
-                )
+        first.optJSONArray("data").objects().forEach { out += conv(it) }
+        val total = first.optInt("total_items", 0)
+        val per = first.optInt("max_page_items", 14).coerceAtLeast(1)
+        val pages = minOf(8, (total + per - 1) / per)
+        if (pages > 1) {
+            val rest = kotlinx.coroutines.coroutineScope {
+                (2..pages).map { pg -> async { runCatching { call(q(pg)).optJSONObject("js")?.optJSONArray("data").objects() }.getOrDefault(emptyList()) } }.map { it.await() }
             }
-            val total = js.optInt("total_items", 0)
-            val per = js.optInt("max_page_items", 14).coerceAtLeast(1)
-            if (data.isEmpty() || page * per >= total) break
-            page++
+            rest.forEach { l -> l.forEach { out += conv(it) } }
         }
         return out
     }
