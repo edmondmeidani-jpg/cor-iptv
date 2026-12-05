@@ -492,7 +492,17 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                 if (!readyOnce && refresher != null && httpRefused && freshTries < 2) {
                     freshTries++
                     Diag.log("Portal refused the link ($lastLoadErr), asking for a new one")
-                    main.postDelayed({ if (!released) startFresh(attempt) }, 400L * freshTries)
+                    main.postDelayed({ if (!released) startFresh(attempt) }, 1_500L * freshTries)
+                    return
+                }
+                // Still refused after fresh links: the server is closing the door (444 = no answer). Trying other ways
+                // only adds connections and can get the device blocked for a while, so stop and say why.
+                if (!readyOnce && refresher != null && httpRefused && lastLoadErr.contains("444")) {
+                    Diag.log("Server keeps refusing (444): stop retrying")
+                    lastError = "HTTP 444 · " + (appCtx.getString(R.string.err444))
+                    failed = true
+                    buffering = false
+                    exo.stop()
                     return
                 }
                 if (prepared && !readyOnce && attempt == 0 && refresher != null) {

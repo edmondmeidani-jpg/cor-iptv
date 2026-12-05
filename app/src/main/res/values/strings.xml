@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">COR IPTV</string>
     <string name="tv_label">\u00A0</string>
+    <string name="err444">The server refuses this device (444): the subscription may be expired, in use on another device, or blocked for a few minutes. Wait 2–3 minutes and try again.</string>
 </resources>

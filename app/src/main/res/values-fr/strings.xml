@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="err444">Le serveur refuse cet appareil (444) : l\'abonnement est peut-être expiré, utilisé sur un autre appareil ou bloqué quelques minutes. Attendez 2–3 minutes et réessayez.</string>
+</resources>

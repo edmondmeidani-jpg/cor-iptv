@@ -503,7 +503,7 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
     var preview by remember(list) { mutableIntStateOf(0) }
     // The preview follows the remote: stop on a channel for a moment and it plays on the right.
     var focusedIdx by remember(list) { mutableIntStateOf(0) }
-    LaunchedEffect(focusedIdx) { delay(650); preview = focusedIdx }
+    LaunchedEffect(focusedIdx) { delay(1_100); preview = focusedIdx }
     val ctrl = remember { StreamController(ctx, state.store) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { ctrl.release() } }
     val cur = list.getOrNull(preview)
