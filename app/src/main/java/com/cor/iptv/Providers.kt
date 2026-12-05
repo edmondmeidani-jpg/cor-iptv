@@ -234,8 +234,8 @@ class XtreamProvider(private val p: Portal) : Provider {
     override suspend fun streamUrls(item: Item): List<String> {
         val direct = bases().flatMap { b ->
             when (item.section) {
-                // HLS first: it is cut into whole pieces that start on a keyframe, so a weak Wi-Fi gives a short pause, not a broken picture.
-                Section.LIVE -> listOf("$b/live/${u()}/${item.id}.m3u8", "$b/live/${u()}/${item.id}.ts", "$b/${u()}/${item.id}")
+                // Direct TS first: it starts fastest. HLS (.m3u8) is the fallback; the learned "recipe" keeps whichever works.
+                Section.LIVE -> listOf("$b/live/${u()}/${item.id}.ts", "$b/live/${u()}/${item.id}.m3u8", "$b/${u()}/${item.id}")
                 Section.MOVIES -> listOf("$b/movie/${u()}/${item.id}.${item.extension.ifBlank { "mp4" }}")
                 Section.SERIES -> emptyList()
             }
