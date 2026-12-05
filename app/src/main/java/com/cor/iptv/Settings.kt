@@ -58,7 +58,8 @@ fun SettingsScreen(state: AppState) {
     val p = state.activePortal
     val kind = when (p?.kind) { PortalKind.MAC -> "MAC Portal"; PortalKind.XTREAM -> "Xtream Codes"; PortalKind.M3U -> "M3U"; null -> "—" }
     val exp = state.account?.expires.orEmpty()
-    val tabs = listOf(state.s("account"), state.s("videoPlayer"), state.s("langSubs"), state.s("parental"), state.s("aboutApp"))
+    val tabs = listOf(state.s("account"), state.s("videoPlayer"), state.s("langSubs"), state.s("parental"), state.s("diagnostics"), state.s("aboutApp"))
+    val ctxS = androidx.compose.ui.platform.LocalContext.current
     val tiles: List<Tile> = when (tab) {
         0 -> listOf(
             Tile(state.s("deviceMac"), p?.mac?.ifBlank { null } ?: state.store.deviceMac, wide = true),
@@ -116,8 +117,27 @@ fun SettingsScreen(state: AppState) {
             },
             Tile(state.s("changePin"), "••••") { state.requirePin { newPin = true } },
         )
+        4 -> {
+            val st = state.store
+            listOf(
+                Tile("Smart Auto Optimization", if (st.smartOpt) state.s("on") else state.s("off"), wide = true, valueColor = if (st.smartOpt) C.green else C.dim) { st.smartOpt = !st.smartOpt; v++ },
+                Tile(state.s("deviceAnalysis"), "›") {
+                    info = state.s("deviceAnalysis") to SmartOptimizer.analyze(ctxS, st, force = true).lines.joinToString("\n")
+                },
+                Tile(state.s("startupTime"), "App ${Diag.firstScreenMs} ms · " + state.s("channel") + " ${Diag.lastStartup} / ⌀ ${Diag.avgStartup} ms", wide = true),
+                Tile("Buffering", "${Diag.stalls} × · ${Diag.stallMs / 1000} s"),
+                Tile(state.s("droppedFrames"), Diag.dropped.toString(), wide = true),
+                Tile(state.s("netDecErrors"), "${Diag.netErrors} / ${Diag.decoderErrors}"),
+                Tile(state.s("crashReports"), Diag.crashCount().toString(), wide = true, valueColor = if (Diag.crashCount() > 0) Color(0xFFFF8A96) else C.green),
+                Tile(state.s("performance"), "RAM ${Diag.appMemoryMb()} MB · ${Diag.plays} " + state.s("plays")),
+                Tile(state.s("exportDiag"), "⇪", wide = true) { Diag.share(ctxS, Diag.report(ctxS, SmartOptimizer.analyze(ctxS, st))); state.toast = state.s("exportDiag") },
+                Tile(state.s("clearDiag"), "🗑") {
+                    Diag.clear(); st.preferSoftware = false; st.decoderErrors = 0; v++; state.toast = state.s("clearDiag")
+                },
+            )
+        }
         else -> listOf(
-            Tile("Cor IPTV Premium", state.s("version") + " 1.6.1", wide = true),
+            Tile("COR IPTV PREMIUM", state.s("version") + " 1.7.0", wide = true),
             Tile(state.s("about"), "ⓘ") { info = state.s("about") to state.s("aboutTxt") },
             Tile(state.s("privacy"), "ⓘ", wide = true) { info = state.s("privacy") to state.s("privacyTxt") },
             Tile(state.s("exit"), "⏻", valueColor = Color(0xFFFF8A96)) { state.exitAsk = true },

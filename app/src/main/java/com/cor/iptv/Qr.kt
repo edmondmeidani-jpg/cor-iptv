@@ -89,7 +89,7 @@ class QrServer(
 
     private fun page(body: String): NanoHTTPD.Response {
         val html = """<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>
-            <title>Cor IPTV</title><style>
+            <title>COR IPTV PREMIUM</title><style>
             body{margin:0;font-family:sans-serif;background:radial-gradient(80% 40% at 50% 0%,#3a1890,#170a45 60%,#0b0626);color:#f4f1ff;min-height:100vh;padding:20px;box-sizing:border-box}
             h1{font-size:22px}h1 b{color:#f0c48c}h2{font-size:22px}.con{padding:10px;border:1.5px solid #4fe0a5;border-radius:12px;color:#a8f5d6;margin-bottom:14px}
             form{display:flex;flex-direction:column;gap:12px}label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#c9c0f0}

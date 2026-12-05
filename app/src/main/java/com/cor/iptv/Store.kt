@@ -65,6 +65,10 @@ class Store(context: Context) {
     /** "" auto, "off", or a language code */
     var subLang: String get() = str("sLang", ""); set(v) = p.edit().putString("sLang", v).apply()
 
+    var smartOpt: Boolean get() = b("smartOpt", true); set(v) = p.edit().putBoolean("smartOpt", v).apply()
+    var preferSoftware: Boolean get() = b("preferSw", false); set(v) = p.edit().putBoolean("preferSw", v).apply()
+    var decoderErrors: Int get() = i("decErr", 0); set(v) = p.edit().putInt("decErr", v).apply()
+
     fun recipe(portalId: Long): String? = p.getString("recipe_$portalId", null)
     fun setRecipe(portalId: Long, r: String) = p.edit().putString("recipe_$portalId", r).apply()
 

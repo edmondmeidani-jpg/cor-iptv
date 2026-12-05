@@ -74,6 +74,7 @@ fun CorApp(store: Store, onExit: () -> Unit) {
 @Composable
 private fun CorAppContent(store: Store, onExit: () -> Unit) {
     val state = remember { AppState(store) }
+    LaunchedEffect(Unit) { Diag.firstScreen() }
     MaterialTheme(colorScheme = darkColorScheme(primary = C.gold, background = Color(0xFF0E1640), surface = Color(0xFF1A1248)), typography = premiumTypography()) {
         Box(Modifier.fillMaxSize().background(C.bg)) {
             SilkBackground(Modifier.fillMaxSize())
@@ -208,7 +209,7 @@ fun Header(state: AppState, title: String? = null, showBack: Boolean = false) {
                     }
                     BrandLogo(54.dp)
                     Spacer(Modifier.width(16.dp))
-                    GoldTitle("Cor IPTV Premium", 30)
+                    GoldTitle("COR IPTV PREMIUM", 26)
                     if (title != null) {
                         Text("  ·  " + title, color = C.dim, fontSize = 22.sp, maxLines = 1, softWrap = false)
                     }
@@ -239,7 +240,7 @@ fun Header(state: AppState, title: String? = null, showBack: Boolean = false) {
             Spacer(Modifier.width(8.dp))
             if (title == null) {
                 Column(Modifier.weight(1f)) {
-                    GoldTitle("Cor IPTV Premium", 19)
+                    GoldTitle("COR IPTV PREMIUM", 16)
                     PortalChip(state, small = true)
                 }
             } else {
@@ -291,7 +292,7 @@ fun LanguageScreen(state: AppState, first: Boolean) {
     Column(Modifier.fillMaxSize().padding(24.dp)) {
         RowGap(12.dp) {
             Image(painterResource(R.drawable.logo), null, Modifier.size(72.dp))
-            Title(if (first) I18n.t("en", "welcome") + " · Cor IPTV" else state.s("chooseLang"), 24)
+            Title(if (first) I18n.t("en", "welcome") + " · COR IPTV PREMIUM" else state.s("chooseLang"), 24)
         }
         Spacer(Modifier.height(16.dp))
         Dim(state.s("chooseLang"), 16)

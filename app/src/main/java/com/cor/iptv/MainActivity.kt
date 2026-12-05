@@ -6,13 +6,33 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 
 class CorApplication : android.app.Application(), coil.ImageLoaderFactory {
+    private var loader: coil.ImageLoader? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        Diag.init(this)
+    }
+
+    /** Smart Auto Optimization: when Android is short of memory, drop the cached pictures first. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            loader?.memoryCache?.clear()
+            Diag.log("Low memory (level $level): image cache cleared")
+        }
+    }
+
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
         .okHttpClient(Net.client)
-        .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.20).build() }
+        .memoryCache {
+            val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+            val low = am.isLowRamDevice || am.memoryClass <= 128
+            coil.memory.MemoryCache.Builder(this).maxSizePercent(if (low) 0.10 else 0.20).build()
+        }
         .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("img")).maxSizeBytes(150L * 1024 * 1024).build() }
         .crossfade(false)
         .respectCacheHeaders(false)
-        .build()
+        .build().also { loader = it }
 }
 
 class MainActivity : ComponentActivity() {

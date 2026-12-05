@@ -83,7 +83,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         )
         .setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK)
         // Decoder fallback + live audio / subtitle delay.
-        .setRenderersFactory(CorRenderers(ctx, this))
+        .setRenderersFactory(CorRenderers(ctx, this, store?.let { it.smartOpt && it.preferSoftware } == true))
         .build()
     private val autoReconnect: Boolean get() = store?.autoReconnect ?: true
     private val appCtx = ctx.applicationContext
@@ -97,6 +97,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                 engine.bandwidthKbps = bitrateEstimate / 1000
             }
             override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                Diag.dropped += droppedFrames
                 if (bufMode != 3) { engine.dropped += droppedFrames; return }
                 val cap = engine.onDropped(droppedFrames, exo.videoFormat?.height ?: 0)
                 if (cap > 0) capQuality(cap)
@@ -137,6 +138,11 @@ class StreamController(ctx: Context, private val store: Store? = null) {
             "" -> b.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(null)
             else -> b.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(st.subLang)
         }
+        // Smart Auto Optimization: no 4K on devices that can't decode it or have little RAM.
+        if (st.maxRes == 0 && st.smartOpt) {
+            val cap = SmartOptimizer.analyze(appCtx, st).maxHeight
+            if (cap > 0) b.setMaxVideoSize(1920, cap)
+        }
         exo.trackSelectionParameters = b.build()
     }
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
@@ -163,6 +169,9 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     private var reconnects = 0
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private var bufferingSince = 0L
+    private var stallStart = 0L
+    private var loadStart = 0L
+    private var loadName = ""
     private var netCallback: Any? = null
 
     /** Watchdog: a stream that hangs in "loading" is restarted instead of spinning forever. */
@@ -215,6 +224,11 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                     if (cap > 0) capQuality(cap)
                 }
                 bufferingSince = if (st == Player.STATE_BUFFERING) (if (bufferingSince == 0L) android.os.SystemClock.elapsedRealtime() else bufferingSince) else 0L
+                if (st == Player.STATE_BUFFERING && readyOnce && stallStart == 0L) { stallStart = android.os.SystemClock.elapsedRealtime(); Diag.stalls++ }
+                if (st == Player.STATE_READY && stallStart > 0L) { Diag.stallMs += android.os.SystemClock.elapsedRealtime() - stallStart; stallStart = 0L }
+                if (st == Player.STATE_READY && !readyOnce && loadStart > 0L) {
+                    Diag.channelStarted(android.os.SystemClock.elapsedRealtime() - loadStart, loadName); loadStart = 0L
+                }
                 if (st == Player.STATE_READY) {
                     failed = false
                     readyOnce = true
@@ -230,6 +244,8 @@ class StreamController(ctx: Context, private val store: Store? = null) {
             override fun onPlayerError(error: PlaybackException) {
                 if (released) return
                 engine.errors++
+                Diag.error(error.errorCode, error.errorCodeName)
+                if (error.errorCode in 4000..4999 && store != null && store.smartOpt) SmartOptimizer.onDecoderError(store)
                 // The picture is too big for this TV's decoder: drop to 1080p and try again.
                 if (error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES && engine.capHeight == 0) {
                     engine.capHeight = 1080
@@ -249,6 +265,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                 if (readyOnce && autoReconnect) {
                     reconnects++
                     engine.reconnects++
+                    Diag.reconnects++
                     buffering = true
                     val next = if (reconnects % 4 == 0 && candidates.size > 1) (attempt + 1) % candidates.size else attempt
                     main.postDelayed({ if (!released) startFresh(next, keepReady = true) }, minOf(800L * reconnects, 5_000L))
@@ -269,6 +286,9 @@ class StreamController(ctx: Context, private val store: Store? = null) {
 
     suspend fun load(state: AppState, item: Item?, series: Item?, episode: Episode?) {
         if (released) return
+        loadStart = android.os.SystemClock.elapsedRealtime()
+        loadName = episode?.title ?: item?.name ?: ""
+        stallStart = 0L
         main.removeCallbacksAndMessages(null)
         main.postDelayed(watchdog, 2_000)
         bufferingSince = 0L
@@ -418,7 +438,7 @@ fun StreamSurface(ctrl: StreamController, modifier: androidx.compose.ui.Modifier
 
 /** Renderers with decoder fallback, a video clock offset (= audio delay) and delayed subtitles. */
 @OptIn(UnstableApi::class)
-class CorRenderers(ctx: Context, private val ctrl: StreamController) : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
+class CorRenderers(ctx: Context, private val ctrl: StreamController, private val preferSoftware: Boolean = false) : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
     init { setEnableDecoderFallback(true) }
 
     override fun buildVideoRenderers(
@@ -431,8 +451,12 @@ class CorRenderers(ctx: Context, private val ctrl: StreamController) : androidx.
         allowedVideoJoiningTimeMs: Long,
         out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>,
     ) {
+        // Smart decoder choice: after repeated hardware decoder errors, try the software decoders first.
+        val selector = if (!preferSoftware) mediaCodecSelector else androidx.media3.exoplayer.mediacodec.MediaCodecSelector { mime, secure, tunneling ->
+            mediaCodecSelector.getDecoderInfos(mime, secure, tunneling).sortedBy { if (it.softwareOnly) 0 else 1 }
+        }
         out.add(object : androidx.media3.exoplayer.video.MediaCodecVideoRenderer(
-            context, androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory(), mediaCodecSelector,
+            context, androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory(), selector,
             allowedVideoJoiningTimeMs, enableDecoderFallback, eventHandler, eventListener, 50,
         ) {
             // Showing the picture a little earlier / later than the sound = audio delay.
