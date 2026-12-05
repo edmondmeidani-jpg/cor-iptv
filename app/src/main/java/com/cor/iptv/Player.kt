@@ -317,6 +317,11 @@ fun PlayerScreen(state: AppState) {
                 Spacer(Modifier.height(10.dp))
                 val t = if (ctrl.attempt > 0) state.s("reconnecting") + " " + (ctrl.attempt + 1) + "/" + ctrl.total else state.s("buffering") + "…"
                 Text(t, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                // Freeze Doctor: what caused the freeze and what it is doing about it
+                ctrl.cause?.let { c ->
+                    Spacer(Modifier.height(6.dp))
+                    Text("🩺 " + state.s(c.key) + " → " + state.s(ctrl.causeFix), color = C.gold, fontSize = 14.sp)
+                }
             }
         }
 
@@ -630,7 +635,8 @@ private fun SmartPanel(state: AppState, ctrl: StreamController) {
         "📉 " + state.s("droppedFrames") + ": " + e.dropped + " · " + state.s("stalls") + ": " + e.rebuffers,
         "🔁 " + state.s("reconnect") + ": " + e.reconnects + " · " + state.s("errors") + ": " + e.errors,
         "🎚 " + state.s("resolution") + ": " + (ctrl.exo.videoFormat?.height?.let { "${it}p" } ?: "—") + (if (e.capHeight > 0) " (max ${e.capHeight}p)" else ""),
-    ) + (if (e.lastAction.isNotBlank()) listOf("⚡ " + e.lastAction) else emptyList())
+    ) + (ctrl.lastDiag?.let { (c, fix) -> listOf("🩺 " + state.s("freezeCause") + ": " + state.s(c.key) + " → " + state.s(fix) + " (" + ctrl.diagCount + ")") } ?: emptyList()) +
+        (if (e.lastAction.isNotBlank()) listOf("⚡ " + e.lastAction) else emptyList())
     Column(Modifier.fillMaxWidth().background(Color(0x33000000), RoundedCornerShape(14.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         lines.forEach { Text(it, color = C.text, fontSize = 15.sp) }
     }

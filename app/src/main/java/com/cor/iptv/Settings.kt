@@ -128,6 +128,8 @@ fun SettingsScreen(state: AppState) {
                 Tile("Buffering", "${Diag.stalls} × · ${Diag.stallMs / 1000} s"),
                 Tile(state.s("droppedFrames"), Diag.dropped.toString(), wide = true),
                 Tile(state.s("netDecErrors"), "${Diag.netErrors} / ${Diag.decoderErrors}"),
+                Tile(state.s("freezeCause"), listOf("INTERNET" to "causeInternet", "SERVER" to "causeServer", "DECODER" to "causeDecoder", "STREAM" to "causeStream")
+                    .joinToString(" · ") { (k, n) -> state.s(n) + " " + (Diag.causes[k] ?: 0) }, wide = true),
                 Tile(state.s("crashReports"), Diag.crashCount().toString(), wide = true, valueColor = if (Diag.crashCount() > 0) Color(0xFFFF8A96) else C.green),
                 Tile(state.s("performance"), "RAM ${Diag.appMemoryMb()} MB · ${Diag.plays} " + state.s("plays")),
                 Tile(state.s("exportDiag"), "›", wide = true) { Diag.share(ctxS, Diag.report(ctxS, SmartOptimizer.analyze(ctxS, st))); state.toast = state.s("exportDiag") },
@@ -137,7 +139,7 @@ fun SettingsScreen(state: AppState) {
             )
         }
         else -> listOf(
-            Tile("COR IPTV PREMIUM", state.s("version") + " 1.7.5", wide = true),
+            Tile("COR IPTV PREMIUM", state.s("version") + " 1.7.7", wide = true),
             Tile(state.s("about"), "ⓘ") { info = state.s("about") to state.s("aboutTxt") },
             Tile(state.s("privacy"), "ⓘ", wide = true) { info = state.s("privacy") to state.s("privacyTxt") },
             Tile(state.s("exit"), "›", valueColor = Color(0xFFFF8A96)) { state.exitAsk = true },

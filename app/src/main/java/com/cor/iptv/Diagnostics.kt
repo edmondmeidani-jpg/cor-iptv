@@ -68,6 +68,13 @@ object Diag {
         log("Start $ms ms · $name")
     }
 
+    /** Freeze Doctor results: how many freezes came from each cause. */
+    val causes = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    fun cause(c: String, detail: String) {
+        causes[c] = (causes[c] ?: 0) + 1
+        log("Freeze doctor: $c · $detail")
+    }
+
     fun error(code: Int, name: String) {
         when (code) {
             in 2000..2999 -> netErrors++
@@ -90,6 +97,7 @@ object Diag {
     fun clear() {
         synchronized(lock) { events.clear(); startups.clear() }
         stalls = 0; stallMs = 0; dropped = 0; netErrors = 0; decoderErrors = 0; otherErrors = 0; reconnects = 0; plays = 0
+        causes.clear()
         if (::dir.isInitialized) dir.listFiles()?.forEach { it.delete() }
     }
 
@@ -110,6 +118,7 @@ object Diag {
         sb.append("Dropped frames: $dropped\n")
         sb.append("Errors: network $netErrors · decoder $decoderErrors · other $otherErrors · reconnects $reconnects\n")
         sb.append("App memory: ${appMemoryMb()} MB\n")
+        if (causes.isNotEmpty()) sb.append("Freeze causes: " + causes.entries.joinToString(" · ") { it.key + " " + it.value } + "\n")
         if (opt != null) {
             sb.append("\n== Smart Auto Optimization ==\n")
             opt.lines.forEach { sb.append(it).append('\n') }

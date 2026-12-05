@@ -1242,7 +1242,7 @@ object I18n {
         )
     )
     private val extra: Map<String, Map<String, String>> = mapOf(
-        "en" to mapOf("days" to "days", "channels" to "channels", "switchP" to "Switch Portal", "refreshList" to "Refresh List",
+        "en" to mapOf("freezeCause" to "Freeze cause", "causeInternet" to "Internet", "causeServer" to "Server", "causeDecoder" to "Decoder", "causeStream" to "Stream", "fixWaitNet" to "waiting for the internet", "fixLower" to "lower quality", "fixNewLink" to "new connection", "fixNextSource" to "other source", "fixDecoder" to "switching decoder", "fixKeyframe" to "resyncing picture", "days" to "days", "channels" to "channels", "switchP" to "Switch Portal", "refreshList" to "Refresh List",
             "macPortal" to "MAC Portal", "macPortalSub" to "Connect with MAC Address", "xtream" to "Xtream Codes", "xtreamSub" to "Server, Username & Password",
             "m3u" to "M3U Playlist", "m3uSub" to "Load URL or M3U File", "saved" to "Saved Playlists", "scanPhone" to "Scan with phone",
             "account" to "Account & Portal", "videoPlayer" to "Video & Player", "langSubs" to "Language & Subtitles", "aboutApp" to "About App",
@@ -1251,15 +1251,15 @@ object I18n {
             "fullScreen" to "Full Screen", "audio" to "Audio", "subs" to "Subtitles", "subsOff" to "Off", "noTracks" to "Only one track",
             "epg" to "EPG", "epgGuide2" to "EPG Guide", "watchNow" to "Watch Now", "episodes" to "Episodes", "addFav" to "Add to Favorites",
             "removeFav" to "Remove from Favorites", "manage" to "Manage", "parental" to "Parental Control"),
-        "fr" to mapOf("days" to "jours", "channels" to "chaînes", "switchP" to "Changer de portail", "refreshList" to "Actualiser la liste",
+        "fr" to mapOf("freezeCause" to "Cause du gel", "causeInternet" to "Internet", "causeServer" to "Serveur", "causeDecoder" to "Décodeur", "causeStream" to "Flux", "fixWaitNet" to "attente d'Internet", "fixLower" to "qualité réduite", "fixNewLink" to "nouvelle connexion", "fixNextSource" to "autre source", "fixDecoder" to "changement de décodeur", "fixKeyframe" to "resynchronisation de l'image", "days" to "jours", "channels" to "chaînes", "switchP" to "Changer de portail", "refreshList" to "Actualiser la liste",
             "saved" to "Listes enregistrées", "scanPhone" to "Scanner avec le téléphone", "watchNow" to "Regarder", "addFav" to "Ajouter aux favoris",
             "removeFav" to "Retirer des favoris", "fullScreen" to "Plein écran", "audioSubs" to "Audio & sous-titres", "account" to "Compte & portail",
             "langSubs" to "Langue & sous-titres", "aboutApp" to "À propos", "activePortal" to "Portail actif", "deviceMac" to "Adresse MAC de l'appareil",
             "macPortalSub" to "Connexion avec l'adresse MAC", "xtreamSub" to "Serveur, utilisateur & mot de passe", "m3uSub" to "URL ou fichier M3U",
             "decoder" to "Décodeur vidéo", "decoderV" to "Matériel HW+", "format" to "Format du flux", "formatV" to "HLS .m3u8 / TS (auto)"),
-        "de" to mapOf("days" to "Tage", "channels" to "Sender"),
-        "it" to mapOf("days" to "giorni", "channels" to "canali"),
-        "sq" to mapOf("days" to "ditë", "channels" to "kanale", "switchP" to "Ndrysho Portalin", "refreshList" to "Rifresko Listën",
+        "de" to mapOf("freezeCause" to "Ursache des Einfrierens", "causeInternet" to "Internet", "causeServer" to "Server", "causeDecoder" to "Decoder", "causeStream" to "Stream", "fixWaitNet" to "wartet auf Internet", "fixLower" to "niedrigere Qualität", "fixNewLink" to "neue Verbindung", "fixNextSource" to "andere Quelle", "fixDecoder" to "Decoder-Wechsel", "fixKeyframe" to "Bild wird neu synchronisiert", "days" to "Tage", "channels" to "Sender"),
+        "it" to mapOf("freezeCause" to "Causa del blocco", "causeInternet" to "Internet", "causeServer" to "Server", "causeDecoder" to "Decoder", "causeStream" to "Flusso", "fixWaitNet" to "in attesa di Internet", "fixLower" to "qualità ridotta", "fixNewLink" to "nuova connessione", "fixNextSource" to "altra fonte", "fixDecoder" to "cambio decoder", "fixKeyframe" to "risincronizzazione immagine", "days" to "giorni", "channels" to "canali"),
+        "sq" to mapOf("freezeCause" to "Shkaku i ngrirjes", "causeInternet" to "Interneti", "causeServer" to "Serveri", "causeDecoder" to "Dekoderi", "causeStream" to "Transmetimi", "fixWaitNet" to "pret internetin", "fixLower" to "cilësi më e ulët", "fixNewLink" to "lidhje e re", "fixNextSource" to "burim tjetër", "fixDecoder" to "ndërron dekoderin", "fixKeyframe" to "risinkronizon figurën", "days" to "ditë", "channels" to "kanale", "switchP" to "Ndrysho Portalin", "refreshList" to "Rifresko Listën",
             "macPortal" to "Portal MAC", "macPortalSub" to "Lidhu me adresën MAC", "xtream" to "Xtream Codes", "xtreamSub" to "Serveri, përdoruesi & fjalëkalimi",
             "m3u" to "Lista M3U", "m3uSub" to "Ngarko URL ose skedar M3U", "saved" to "Listat e ruajtura", "scanPhone" to "Skano me telefon",
             "account" to "Llogaria & Portali", "videoPlayer" to "Video & Player", "langSubs" to "Gjuha & Titrat", "aboutApp" to "Rreth aplikacionit",

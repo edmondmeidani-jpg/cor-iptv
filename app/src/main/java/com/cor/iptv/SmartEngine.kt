@@ -105,6 +105,9 @@ class SmartEngine(private val ctx: Context) {
         return 0
     }
 
+    /** One quality step lower, for the Freeze Doctor. */
+    fun lower(h: Int, why: String): Int = stepDown(h, why)
+
     private fun stepDown(h: Int, why: String): Int {
         val next = when {
             h > 1080 -> 1080

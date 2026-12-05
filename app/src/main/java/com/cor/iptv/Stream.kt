@@ -102,6 +102,9 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                 val cap = engine.onDropped(droppedFrames, exo.videoFormat?.height ?: 0)
                 if (cap > 0) capQuality(cap)
             }
+            override fun onLoadError(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, loadEventInfo: androidx.media3.exoplayer.source.LoadEventInfo, mediaLoadData: androidx.media3.exoplayer.source.MediaLoadData, error: java.io.IOException, wasCanceled: Boolean) {
+                noteLoadError(error)
+            }
             override fun onVideoDecoderInitialized(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
                 engine.decoder = decoderName
             }
@@ -164,6 +167,141 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     private var lastPos = -1L
     private var posStillSince = 0L
     private var freezes = 0
+
+    // ---------------- Freeze Doctor ----------------
+    // When a channel freezes, find out whether the internet, the server, the decoder or the stream itself is at fault,
+    // then use the recovery that fits that cause.
+    enum class Cause(val key: String) { INTERNET("causeInternet"), SERVER("causeServer"), DECODER("causeDecoder"), STREAM("causeStream") }
+    /** The cause being fixed right now (shown on the loading circle); null while playing normally. */
+    var cause by mutableStateOf<Cause?>(null)
+    var causeFix by mutableStateOf("")
+    /** Last diagnosis, for the engine panel. */
+    var lastDiag by mutableStateOf<Pair<Cause, String>?>(null)
+    var diagCount by mutableIntStateOf(0)
+    /** Read by the video renderer each time a decoder starts: true = swap the hardware/software preference. */
+    @Volatile var softDecoder = false
+    private var decoderSwaps = 0
+    private var serverFails = 0
+    private var serverFailAt = 0L
+    private var waitingNet = false
+    private var lastLoadErrAt = 0L
+    private var lastLoadErr = ""
+    private var lastBuffered = -1L
+    private var bufferGrewAt = 0L
+
+    private fun noteLoadError(e: java.io.IOException) {
+        lastLoadErrAt = android.os.SystemClock.elapsedRealtime()
+        var t: Throwable? = e
+        var kind = "io"
+        while (t != null) {
+            when (t) {
+                is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException -> { kind = "http " + t.responseCode; break }
+                is java.net.SocketTimeoutException -> { kind = "timeout"; break }
+                is java.net.UnknownHostException -> { kind = "dns"; break }
+                is java.net.ConnectException -> { kind = "refused"; break }
+            }
+            t = t.cause
+        }
+        lastLoadErr = kind
+    }
+
+    private fun hasNetwork(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 23) return true
+        val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    /** The internet is up but slower than this channel needs. */
+    private fun slowLink(): Boolean {
+        val bw = engine.bandwidthKbps
+        if (bw <= 0) return false
+        val need = (exo.videoFormat?.bitrate ?: 0).let { if (it > 0) it / 1000 else 0 }
+        return bw < 1_200 || (need > 0 && bw < need * 1.1)
+    }
+
+    /**
+     * kind: "buffering" (no data comes), "picture" (frames stopped), "clock" (playback position stopped),
+     * "ended" (server closed the stream), "error" (a loading error).
+     */
+    private fun diagnose(kind: String, now: Long): Cause {
+        if (!hasNetwork()) return Cause.INTERNET
+        if (kind == "ended") return Cause.SERVER
+        val recentErr = now - lastLoadErrAt < 15_000
+        if (recentErr && lastLoadErr == "dns") return Cause.INTERNET
+        if (recentErr && (lastLoadErr.startsWith("http") || lastLoadErr == "refused")) return Cause.SERVER
+        val dataFlowing = bufferGrewAt > 0 && now - bufferGrewAt < 4_000
+        val clockRuns = posStillSince > 0 && now - posStillSince < 3_000
+        return when (kind) {
+            // data arrives and the sound/clock goes on, but no new pictures: the decoder, or a stream without clean keyframes
+            "picture" -> when {
+                dataFlowing || clockRuns -> if (!allowNonIdr) Cause.STREAM else Cause.DECODER
+                slowLink() -> Cause.INTERNET
+                else -> Cause.SERVER
+            }
+            // data arrives but the playback clock is stuck: broken timestamps in the stream
+            "clock" -> if (dataFlowing) Cause.STREAM else if (slowLink()) Cause.INTERNET else Cause.SERVER
+            else -> if (slowLink() || (recentErr && lastLoadErr == "timeout" && engine.bandwidthKbps in 1..3_000)) Cause.INTERNET else Cause.SERVER
+        }
+    }
+
+    /** Use the recovery that fits the cause. */
+    private fun recover(c: Cause, why: String) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        freezes++
+        diagCount++
+        engine.reconnects++
+        Diag.reconnects++
+        cause = c
+        buffering = true
+        framesStillSince = 0L; posStillSince = 0L; lastFrames = -1; lastPos = -1L
+        startedAt = now
+        when (c) {
+            Cause.INTERNET -> if (!hasNetwork()) {
+                // nothing to do until the connection is back: the network watcher (or the watchdog) resumes it
+                causeFix = "fixWaitNet"
+                waitingNet = true
+                exo.stop()
+            } else {
+                // connected but too slow for this quality: one step lower, then reconnect
+                causeFix = "fixLower"
+                val h = exo.videoFormat?.height ?: 0
+                if (h > 480) capQuality(engine.lower(h, "internet"))
+                startFresh(attempt, keepReady = true)
+            }
+            Cause.SERVER -> {
+                if (now - serverFailAt > 90_000) serverFails = 0
+                serverFails++; serverFailAt = now
+                if (serverFails >= 3 && candidates.size > 1) {
+                    // this way of opening it keeps failing: try the next one (other address, player identity or HTTP stack)
+                    causeFix = "fixNextSource"
+                    serverFails = 0
+                    startFresh((attempt + 1) % candidates.size, keepReady = true)
+                } else {
+                    // a fresh connection (and for MAC portals a fresh link), with a short pause after repeated failures
+                    causeFix = "fixNewLink"
+                    val wait = if (serverFails <= 1) 0L else minOf(1_000L * serverFails, 4_000L)
+                    main.postDelayed({ if (!released) startFresh(attempt, keepReady = true) }, wait)
+                }
+            }
+            Cause.DECODER -> {
+                causeFix = "fixDecoder"
+                decoderSwaps++
+                softDecoder = !softDecoder
+                val h = exo.videoFormat?.height ?: 0
+                if (decoderSwaps >= 2 && h > 1080 && engine.capHeight == 0) capQuality(engine.lower(h, "decoder"))
+                startFresh(attempt, keepReady = true)
+            }
+            Cause.STREAM -> {
+                causeFix = "fixKeyframe"
+                allowNonIdr = true
+                startFresh(attempt, keepReady = true)
+            }
+        }
+        lastDiag = c to causeFix
+        engine.lastAction = c.name.lowercase() + " → " + causeFix
+        Diag.cause(c.name, "$why → $causeFix" + if (lastLoadErr.isNotEmpty() && now - lastLoadErrAt < 15_000) " ($lastLoadErr)" else "")
+    }
     private var endedSince = 0L
     private var startedAt = 0L
     private var firstFrame = false
@@ -193,12 +331,24 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         override fun run() {
             if (released) return
             val now = android.os.SystemClock.elapsedRealtime()
+            val b = exo.bufferedPosition
+            if (lastBuffered >= 0 && b > lastBuffered + 150) bufferGrewAt = now
+            lastBuffered = b
+            if (waitingNet) {
+                // waiting for the internet: resume as soon as it is back (the network callback usually does it first)
+                if (hasNetwork()) { waitingNet = false; startFresh(attempt, keepReady = readyOnce) }
+                main.postDelayed(this, 2_000)
+                return
+            }
             if (candidates.isNotEmpty() && !failed && exo.playbackState == Player.STATE_BUFFERING && bufferingSince > 0) {
                 val stuck = now - bufferingSince
                 if (readyOnce && autoReconnect && stuck > 8_000) {
-                    // was playing, now frozen: reconnect to the same address
+                    // was playing, now stuck loading: find out why, then fix that
                     bufferingSince = now
-                    startFresh(attempt, keepReady = true)
+                    recover(diagnose("buffering", now), "loading stuck")
+                } else if (!readyOnce && !hasNetwork()) {
+                    bufferingSince = now
+                    recover(Cause.INTERNET, "no internet")
                 } else if (!readyOnce && stuck > 15_000) {
                     // never started: try the next way of opening it
                     bufferingSince = now
@@ -210,7 +360,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
             if (candidates.isNotEmpty() && !failed && readyOnce && autoReconnect && exo.playWhenReady &&
                 (exo.playbackState == Player.STATE_ENDED || exo.playbackState == Player.STATE_IDLE)) {
                 if (endedSince == 0L) endedSince = now
-                else if (now - endedSince > 3_000) { endedSince = 0L; recoverFrozen(now, "stream closed by server") }
+                else if (now - endedSince > 3_000) { endedSince = 0L; recover(diagnose("ended", now), "stream closed") }
             } else endedSince = 0L
             checkFrozen(now)
             main.postDelayed(this, 2_000)
@@ -225,37 +375,25 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         val hasVideo = exo.videoFormat != null
         // 1) the picture never appeared although sound/clock run: provider without marked keyframes
         if (hasVideo && !firstFrame && startedAt > 0 && now - startedAt > 6_000 && !allowNonIdr) {
-            allowNonIdr = true
-            engine.lastAction = "keyframe mode for this provider"
-            Diag.log("Freeze guard: no picture after 6 s, allowing non-IDR keyframes")
-            startedAt = now
-            startFresh(attempt, keepReady = readyOnce)
+            recover(Cause.STREAM, "no picture after 6 s")
             return
         }
+        // a recovery that worked: playing again
+        if (cause != null && firstFrame && now - startedAt > 4_000) { cause = null; causeFix = ""; waitingNet = false }
+        val p = exo.currentPosition
+        if (p != lastPos) { lastPos = p; posStillSince = now }
         // 2) the picture stopped moving
         val counters = exo.videoDecoderCounters
         if (hasVideo && counters != null) {
             counters.ensureUpdated()
             val f = counters.renderedOutputBufferCount
             if (f != lastFrames) { lastFrames = f; framesStillSince = now }
-            else if (framesStillSince > 0 && now - framesStillSince > 5_000) { recoverFrozen(now, "picture frozen"); return }
+            else if (framesStillSince > 0 && now - framesStillSince > 5_000) { recover(diagnose("picture", now), "picture frozen"); return }
         }
         // 3) the clock stopped (sound and picture both stuck)
-        val p = exo.currentPosition
-        if (p != lastPos) { lastPos = p; posStillSince = now }
-        else if (posStillSince > 0 && now - posStillSince > 6_000) recoverFrozen(now, "playback stuck")
+        if (posStillSince > 0 && now - posStillSince > 6_000) recover(diagnose("clock", now), "playback stuck")
     }
 
-    private fun recoverFrozen(now: Long, why: String) {
-        freezes++
-        Diag.log("Freeze guard: $why (#$freezes), restarting")
-        engine.lastAction = why + " → restart"
-        // after a second freeze on this channel, also accept unmarked keyframes
-        if (freezes >= 2) allowNonIdr = true
-        framesStillSince = 0L; posStillSince = 0L; lastFrames = -1; lastPos = -1L
-        startedAt = now
-        startFresh(attempt, keepReady = true)
-    }
 
     /** When the Wi-Fi / internet comes back, resume the channel by itself. */
     private fun watchNetwork() {
@@ -265,8 +403,9 @@ class StreamController(ctx: Context, private val store: Store? = null) {
             override fun onAvailable(network: android.net.Network) {
                 main.post {
                     if (released || candidates.isEmpty()) return@post
-                    if (autoReconnect && (failed || exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_BUFFERING)) {
+                    if (autoReconnect && (waitingNet || failed || exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_BUFFERING)) {
                         failed = false
+                        waitingNet = false
                         startFresh(if (readyOnce) attempt else 0, keepReady = readyOnce)
                     }
                 }
@@ -287,7 +426,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                     // live channels never "end": the server dropped the connection, so open it again right away
                     Diag.log("Stream ended by server, reconnecting")
                     engine.lastAction = "server closed → reconnect"
-                    main.post { if (!released) recoverFrozen(android.os.SystemClock.elapsedRealtime(), "stream ended") }
+                    main.post { if (!released && exo.playbackState == Player.STATE_ENDED) recover(diagnose("ended", android.os.SystemClock.elapsedRealtime()), "stream ended") }
                 }
                 buffering = st == Player.STATE_BUFFERING || (st == Player.STATE_IDLE && !failed)
                 if (st == Player.STATE_BUFFERING && readyOnce && bufferingSince == 0L && bufMode == 3) {
@@ -334,13 +473,16 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                 // The stream was playing and dropped: never give up. Reconnect with a short pause;
                 // every 4th failure try the next way of opening it (and wrap around).
                 if (readyOnce && autoReconnect) {
-                    reconnects++
-                    engine.reconnects++
-                    Diag.reconnects++
-                    buffering = true
-                    val next = if (reconnects % 4 == 0 && candidates.size > 1) (attempt + 1) % candidates.size else attempt
-                    main.postDelayed({ if (!released) startFresh(next, keepReady = true) }, minOf(800L * reconnects, 5_000L))
-                    return
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    when {
+                        // no connection at all: wait for it instead of burning through retries
+                        !hasNetwork() -> { recover(Cause.INTERNET, error.errorCodeName); return }
+                        // the decoder failed: swap hardware/software and go on
+                        error.errorCode in 4000..4999 -> { recover(Cause.DECODER, error.errorCodeName); return }
+                        // the data was broken (bad container / timestamps)
+                        error.errorCode in 3000..3999 -> { recover(Cause.STREAM, error.errorCodeName); return }
+                        else -> { recover(diagnose("error", now), error.errorCodeName); return }
+                    }
                 }
                 val cause = error.cause?.message?.take(120) ?: ""
                 lastError = error.errorCodeName + if (cause.isNotBlank()) " · $cause" else ""
@@ -359,6 +501,8 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         if (released) return
         freezes = 0
         endedSince = 0L
+        cause = null; causeFix = ""; waitingNet = false
+        serverFails = 0; decoderSwaps = 0; softDecoder = false
         loadStart = android.os.SystemClock.elapsedRealtime()
         loadName = episode?.title ?: item?.name ?: ""
         stallStart = 0L
@@ -439,6 +583,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     private fun start(i: Int, keepReady: Boolean = false) {
         if (released) return
         firstFrame = false
+        lastBuffered = -1L; bufferGrewAt = 0L
         startedAt = android.os.SystemClock.elapsedRealtime()
         framesStillSince = 0L; posStillSince = 0L; lastFrames = -1; lastPos = -1L
         if (!keepReady) {
@@ -528,8 +673,11 @@ class CorRenderers(ctx: Context, private val ctrl: StreamController, private val
         out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>,
     ) {
         // Smart decoder choice: after repeated hardware decoder errors, try the software decoders first.
-        val selector = if (!preferSoftware) mediaCodecSelector else androidx.media3.exoplayer.mediacodec.MediaCodecSelector { mime, secure, tunneling ->
-            mediaCodecSelector.getDecoderInfos(mime, secure, tunneling).sortedBy { if (it.softwareOnly) 0 else 1 }
+        // Freeze Doctor: when the decoder is at fault the controller flips softDecoder, and the next decoder start
+        // uses the other kind (hardware ↔ software).
+        val selector = androidx.media3.exoplayer.mediacodec.MediaCodecSelector { mime, secure, tunneling ->
+            val l = mediaCodecSelector.getDecoderInfos(mime, secure, tunneling)
+            if (preferSoftware != ctrl.softDecoder) l.sortedBy { if (it.softwareOnly) 0 else 1 } else l
         }
         out.add(object : androidx.media3.exoplayer.video.MediaCodecVideoRenderer(
             context, androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory(), selector,
