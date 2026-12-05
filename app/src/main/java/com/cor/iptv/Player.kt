@@ -326,6 +326,10 @@ fun PlayerScreen(state: AppState) {
                 Spacer(Modifier.height(10.dp))
                 val t = if (ctrl.attempt > 0) state.s("reconnecting") + " " + (ctrl.attempt + 1) + "/" + ctrl.total else state.s("buffering") + "…"
                 Text(t, color = C.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                // live timing: where the waiting time goes
+                val sec = { v: Long -> if (v < 0) "…" else "%.1f s".format(v / 1000f) }
+                Text("Portal " + sec(ctrl.tLink) + "  ·  Stream " + sec(ctrl.tReady) + "  ·  " + state.s("tryN") + " " + (ctrl.attempt + 1) + "/" + ctrl.total,
+                    color = C.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                 // Freeze Doctor: what caused the freeze and what it is doing about it
                 ctrl.cause?.let { c ->
                     Spacer(Modifier.height(6.dp))

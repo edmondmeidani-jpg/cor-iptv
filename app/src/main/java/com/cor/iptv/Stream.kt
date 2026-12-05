@@ -422,7 +422,13 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     init {
         main.postDelayed(watchdog, 2_000)
         exo.addListener(object : Player.Listener {
-            override fun onRenderedFirstFrame() { firstFrame = true }
+            override fun onRenderedFirstFrame() {
+                firstFrame = true
+                if (tFrame < 0 && t0 > 0) {
+                    tFrame = android.os.SystemClock.elapsedRealtime() - t0
+                    Diag.log("Start: link ${tLink} ms · ready ${tReady} ms · picture ${tFrame} ms · try ${attempt + 1}/${total} · " + (if (allowNonIdr) "keyframe-free" else "keyframe"))
+                }
+            }
         })
         watchNetwork()
         exo.addListener(object : Player.Listener {
@@ -443,6 +449,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                 if (st == Player.STATE_READY && stallStart > 0L) { Diag.stallMs += android.os.SystemClock.elapsedRealtime() - stallStart; stallStart = 0L }
                 if (st == Player.STATE_READY && !readyOnce && loadStart > 0L) {
                     Diag.channelStarted(android.os.SystemClock.elapsedRealtime() - loadStart, loadName); loadStart = 0L
+                    if (tReady < 0 && t0 > 0) tReady = android.os.SystemClock.elapsedRealtime() - t0
                 }
                 if (st == Player.STATE_READY) {
                     failed = false
@@ -529,6 +536,11 @@ class StreamController(ctx: Context, private val store: Store? = null) {
     /** Key of what is playing now (channel or episode); "" when stopped. */
     var currentKey = ""
         private set
+    /** Where the start time goes (ms since OK): portal link, stream ready, first picture. -1 = not yet. */
+    var tLink by androidx.compose.runtime.mutableLongStateOf(-1L)
+    var tReady by androidx.compose.runtime.mutableLongStateOf(-1L)
+    var tFrame by androidx.compose.runtime.mutableLongStateOf(-1L)
+    private var t0 = 0L
     val isReleased: Boolean get() = released
 
     /** Stop and forget the current stream, keep the player itself for the next one (no rebuild). */
@@ -551,6 +563,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
             return
         }
         currentKey = key
+        t0 = android.os.SystemClock.elapsedRealtime(); tLink = -1L; tReady = -1L; tFrame = -1L
         freezes = 0
         endedSince = 0L
         prepared = false
@@ -581,6 +594,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
             lastError = e.message ?: ""
             emptyList()
         }
+        tLink = android.os.SystemClock.elapsedRealtime() - t0
         if (urls.isEmpty() || p == null) {
             candidates = emptyList()
             total = 0
