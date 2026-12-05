@@ -535,7 +535,8 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
                     maxLines = 1, modifier = Modifier.width(70.dp).padding(start = 10.dp))
                 FocusCard(
                     // OK = full screen at once; hold OK = add / remove from favourites.
-                    onClick = { state.play(list, i) },
+                    // close the preview's connection first: many portals allow one stream at a time
+                    onClick = { ctrl.exo.stop(); ctrl.exo.clearMediaItems(); state.play(list, i) },
                     onLongClick = { state.toggleFav(ch); state.toast = if (state.isFav(ch)) "★ " + state.s("addFav") else state.s("removeFav") },
                     modifier = Modifier.weight(1f).fillMaxHeight().onFocusChanged { if (it.isFocused) focusedIdx = i },
                     shape = RoundedCornerShape(14.dp),

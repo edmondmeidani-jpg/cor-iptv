@@ -294,8 +294,15 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
 
     private suspend fun call(query: String): JSONObject {
         ensureAuth()
-        val txt = Net.get(endpoint + "?" + query + "&JsHttpRequest=1-xml", headers())
-        return JSONObject(txt)
+        val first = runCatching { Net.get(endpoint + "?" + query + "&JsHttpRequest=1-xml", headers()) }
+        val txt = first.getOrNull()
+        // The portal session expires after a while (other apps simply log in again): then the answer is
+        // "Authorization failed" / an HTTP error / no "js" at all, and every link it gives is refused (444).
+        val ok = txt != null && !txt.contains("Authorization failed", true) && runCatching { JSONObject(txt).has("js") }.getOrDefault(false)
+        if (ok) return JSONObject(txt!!)
+        token = ""
+        ensureAuth()
+        return JSONObject(Net.get(endpoint + "?" + query + "&JsHttpRequest=1-xml", headers()))
     }
 
     private suspend fun ensureAuth() {
@@ -401,9 +408,15 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
     }
 
     private suspend fun link(type: String, cmd: String, extra: String = ""): String {
-        val js = call("type=$type&action=create_link&cmd=" + Providers.enc(cmd) + extra + "&forced_storage=undefined&disable_ad=0&download=0").optJSONObject("js")
-        val c = js?.optString("cmd") ?: cmd
-        return c.removePrefix("ffmpeg ").removePrefix("auto ").trim()
+        val q = "type=$type&action=create_link&cmd=" + Providers.enc(cmd) + extra + "&forced_storage=undefined&disable_ad=0&download=0"
+        fun clean(c: String) = c.removePrefix("ffmpeg ").removePrefix("auto ").removePrefix("ffrt ").trim()
+        var c = clean(call(q).optJSONObject("js")?.optString("cmd").orEmpty())
+        // no real address back (session gone or a placeholder like http://localhost/…): log in again and ask once more
+        if (!c.startsWith("http") || c.contains("localhost") || c.endsWith("stream=") || c.contains("stream=&")) {
+            token = ""
+            c = clean(call(q).optJSONObject("js")?.optString("cmd").orEmpty())
+        }
+        return c.ifBlank { clean(cmd) }
     }
 
     override suspend fun streamUrls(item: Item): List<String> = when (item.section) {
