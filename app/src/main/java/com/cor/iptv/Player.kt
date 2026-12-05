@@ -322,7 +322,7 @@ fun PlayerScreen(state: AppState) {
                     Spacer(Modifier.width(12.dp))
                     BrandLogo(if (big) 52.dp else 38.dp)
                     Spacer(Modifier.width(12.dp))
-                    GoldTitle("COR IPTV PREMIUM", if (big) 26 else 15)
+                    GoldTitle("COR IPTV PREMIUM", if (big) 24 else 14)
                     Spacer(Modifier.weight(1f))
                     if (item != null) Pill(if (state.isFav(item)) "★" else "☆", onClick = { state.toggleFav(item) }, color = C.gold)
                     Spacer(Modifier.width(14.dp))

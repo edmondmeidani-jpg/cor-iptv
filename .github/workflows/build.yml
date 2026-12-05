@@ -34,6 +34,20 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Brand font (Cinzel, SIL Open Font License)
+        run: |
+          mkdir -p app/src/main/res/font app/src/main/assets
+          ok=1
+          curl -fsSL -o app/src/main/res/font/brand_semibold.ttf https://cdn.jsdelivr.net/fontsource/fonts/cinzel@latest/latin-600-normal.ttf || ok=0
+          curl -fsSL -o app/src/main/res/font/brand_regular.ttf https://cdn.jsdelivr.net/fontsource/fonts/cinzel@latest/latin-400-normal.ttf || ok=0
+          curl -fsSL -o app/src/main/assets/Cinzel-OFL.txt https://raw.githubusercontent.com/google/fonts/main/ofl/cinzel/OFL.txt || true
+          if [ "$ok" = "0" ]; then
+            echo "Cinzel download failed, using DejaVu Serif"
+            cp /usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf app/src/main/res/font/brand_semibold.ttf
+            cp /usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf app/src/main/res/font/brand_regular.ttf
+          fi
+          ls -la app/src/main/res/font
+
       - name: Build APK
         id: build
         run: |

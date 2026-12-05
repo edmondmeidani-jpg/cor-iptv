@@ -78,15 +78,23 @@ fun SilkBackground(modifier: Modifier = Modifier) {
     )
 }
 
-/** Gold serif text, used for the brand name and big titles. */
+/** The brand font (Cinzel: fine Roman capitals, like the gold lettering of the logo). */
+val BrandFont = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(R.font.brand_regular, FontWeight.Normal),
+    androidx.compose.ui.text.font.Font(R.font.brand_semibold, FontWeight.SemiBold),
+    androidx.compose.ui.text.font.Font(R.font.brand_semibold, FontWeight.Bold),
+)
+
+/** Gold text in the brand font, used for the brand name and big titles. */
 @Composable
-fun GoldTitle(text: String, size: Int, modifier: Modifier = Modifier, serif: Boolean = true, weight: FontWeight = FontWeight.Bold, align: androidx.compose.ui.text.style.TextAlign? = null) {
+fun GoldTitle(text: String, size: Int, modifier: Modifier = Modifier, serif: Boolean = true, weight: FontWeight = FontWeight.SemiBold, align: androidx.compose.ui.text.style.TextAlign? = null) {
     Text(
         text, modifier = modifier, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = align,
         style = androidx.compose.ui.text.TextStyle(
             brush = C.goldText, fontSize = size.sp, fontWeight = weight,
-            fontFamily = if (serif) androidx.compose.ui.text.font.FontFamily.Serif else C.condensed,
-            shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 3f), 8f),
+            fontFamily = if (serif) BrandFont else C.condensed,
+            letterSpacing = if (serif) (size * 0.06f).sp else 0.sp,
+            shadow = androidx.compose.ui.graphics.Shadow(Color(0x80000000), androidx.compose.ui.geometry.Offset(0f, 2f), 5f),
         ),
     )
 }

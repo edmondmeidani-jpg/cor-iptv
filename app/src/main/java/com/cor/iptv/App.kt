@@ -222,7 +222,7 @@ fun Header(state: AppState, title: String? = null, showBack: Boolean = false) {
                     }
                     BrandLogo(54.dp)
                     Spacer(Modifier.width(16.dp))
-                    GoldTitle("COR IPTV PREMIUM", 26)
+                    GoldTitle("COR IPTV PREMIUM", 24)
                     if (title != null) {
                         Text("  ·  " + title, color = C.dim, fontSize = 22.sp, maxLines = 1, softWrap = false)
                     }
@@ -253,7 +253,7 @@ fun Header(state: AppState, title: String? = null, showBack: Boolean = false) {
             Spacer(Modifier.width(8.dp))
             if (title == null) {
                 Column(Modifier.weight(1f)) {
-                    GoldTitle("COR IPTV PREMIUM", 16)
+                    GoldTitle("COR IPTV PREMIUM", 14)
                     PortalChip(state, small = true)
                 }
             } else {
@@ -470,7 +470,7 @@ private fun PremiumCardBody(c: CardDef, modifier: Modifier, tall: Boolean) {
                 PremiumIcon(c.icon, Modifier.size(if (tall) 120.dp else 62.dp), c.light, c.dark)
                 Spacer(Modifier.height(if (tall) 34.dp else 10.dp))
                 Text(c.title, maxLines = 1, softWrap = false,
-                    style = androidx.compose.ui.text.TextStyle(brush = C.goldText, fontSize = if (tall) (if (c.title.length > 10) 32.sp else if (c.title.length > 8) 38.sp else 46.sp) else (if (c.title.length > 10) 17.sp else 22.sp), fontWeight = FontWeight.Bold, fontFamily = C.condensed,
+                    style = androidx.compose.ui.text.TextStyle(brush = C.goldText, fontSize = if (tall) (if (c.title.length > 10) 26.sp else if (c.title.length > 8) 30.sp else 36.sp) else (if (c.title.length > 10) 14.sp else 18.sp), fontWeight = FontWeight.SemiBold, fontFamily = BrandFont, letterSpacing = 1.5.sp,
                         shadow = androidx.compose.ui.graphics.Shadow(Color(0xAA000000), androidx.compose.ui.geometry.Offset(0f, 3f), 8f)))
                 if (c.sub.isNotBlank()) Text(c.sub, color = C.white, fontSize = if (tall) 24.sp else 14.sp, maxLines = 1)
             }

@@ -187,7 +187,7 @@ private fun TypeCard(title: String, sub: String, icon: PIcon, light: Color, dark
                 Column(Modifier.fillMaxSize().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                     PremiumIcon(icon, Modifier.size(h * 0.3f), light, dark)
                     Spacer(Modifier.height(h * 0.07f))
-                    GoldTitle(title, if (h > 220.dp) 36 else 30, serif = false)
+                    GoldTitle(title, if (h > 220.dp) 30 else 25)
                     Text(sub, color = C.white, fontSize = if (h > 220.dp) 18.sp else 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             } else {
@@ -195,7 +195,7 @@ private fun TypeCard(title: String, sub: String, icon: PIcon, light: Color, dark
                     PremiumIcon(icon, Modifier.size(54.dp), light, dark)
                     Spacer(Modifier.width(18.dp))
                     Column {
-                        GoldTitle(title, 24, serif = false)
+                        GoldTitle(title, 20)
                         Text(sub, color = C.white, fontSize = 15.sp, maxLines = 2)
                     }
                 }
