@@ -35,7 +35,7 @@ class NoIcyFactory(private val inner: DataSource.Factory) : DataSource.Factory {
 
 data class StreamTry(val url: String, val mime: String?, val headers: Map<String, String>, val okhttp: Boolean, val urlIndex: Int = 0) {
     /** Describes "how" the stream was opened, without the channel itself. */
-    val recipe: String get() = urlIndex.toString() + "|" + (mime ?: "") + "|" + (headers["User-Agent"] ?: "") + "|" + okhttp
+    val recipe: String get() = "v2|" + urlIndex.toString() + "|" + (mime ?: "") + "|" + (headers["User-Agent"] ?: "") + "|" + okhttp
 }
 
 /** Remembers, per portal, which way of opening streams worked last, so the next channel starts at once. */
@@ -62,10 +62,13 @@ class StreamController(ctx: Context) {
                 .build()
         )
         .setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK)
+        // If the TV's video chip refuses or breaks on a stream, fall back to another decoder instead of freezing.
+        .setRenderersFactory(androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true))
         .build()
     private val appCtx = ctx.applicationContext
     private val extractors = DefaultExtractorsFactory().setTsExtractorFlags(
-        DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+        // Only start drawing at a real keyframe: no grey / smeared ghost pictures after a channel change or a reconnect.
+        DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
     )
 
     var zoom by mutableStateOf(false)
