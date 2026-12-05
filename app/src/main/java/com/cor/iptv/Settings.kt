@@ -53,6 +53,8 @@ fun SettingsScreen(state: AppState) {
     var info by remember { mutableStateOf<Pair<String, String>?>(null) }
     var newPin by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf(0) }
+    var v by remember { mutableStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION") v
     val p = state.activePortal
     val kind = when (p?.kind) { PortalKind.MAC -> "MAC Portal"; PortalKind.XTREAM -> "Xtream Codes"; PortalKind.M3U -> "M3U"; null -> "—" }
     val exp = state.account?.expires.orEmpty()
@@ -64,17 +66,50 @@ fun SettingsScreen(state: AppState) {
             Tile(state.s("activePortal"), if (p == null) "—" else kind + " • " + p.name + (if (exp.isNotBlank()) " • " + exp else ""), wide = true) { state.go(Screen.PORTALS) },
             Tile(state.s("refreshList"), "↻") { state.reload(); state.toast = state.s("refresh") },
         )
-        1 -> listOf(
-            Tile(state.s("decoder"), state.s("decoderV"), wide = true),
-            Tile(state.s("format"), state.s("formatV")),
-            Tile(state.s("clearCache"), "★ " + state.favs.size) {
-                state.favs = emptySet(); state.store.favorites = emptySet(); state.toast = state.s("clearCache")
-            },
-        )
-        2 -> listOf(
-            Tile(state.s("language"), I18n.langName(state.lang) + " ›", wide = true) { state.go(Screen.LANG) },
-            Tile(state.s("subs"), state.s("audioSubs") + " · Player"),
-        )
+        1 -> {
+            val st = state.store
+            fun onOff(b: Boolean) = if (b) state.s("on") else state.s("off")
+            val resNames = mapOf(0 to "Auto", 2160 to "4K · 2160p", 1080 to "1080p", 720 to "720p", 480 to "480p")
+            val bufNames = listOf(state.s("bufSmall"), state.s("bufNormal"), state.s("bufLarge"))
+            val extNames = mapOf("" to state.s("extInternal"), "vlc" to "VLC", "mx" to "MX Player", "ask" to state.s("extAsk"))
+            val aSteps = listOf(0, 100, 200, 300, 500, -100, -200, -300, -500)
+            val sSteps = listOf(0, 250, 500, 1000, 2000, 3000, 5000)
+            val pipOk = (androidx.compose.ui.platform.LocalContext.current as? android.app.Activity)?.let { Pip.supported(it) } ?: false
+            listOf(
+                Tile(state.s("resolution"), resNames[st.maxRes] ?: "Auto", wide = true) {
+                    val order = listOf(0, 2160, 1080, 720, 480); st.maxRes = order[(order.indexOf(st.maxRes) + 1) % order.size]; v++
+                },
+                Tile("Auto Frame Rate", onOff(st.afr), valueColor = if (st.afr) C.green else C.dim) { st.afr = !st.afr; v++ },
+                Tile(state.s("aspect"), aspectNames(state)[st.aspect.coerceIn(0, 4)], wide = true) { st.aspect = (st.aspect + 1) % 5; v++ },
+                Tile("Buffer", bufNames[st.buffer.coerceIn(0, 2)]) { st.buffer = (st.buffer + 1) % 3; v++ },
+                Tile(state.s("reconnect"), onOff(st.autoReconnect), wide = true, valueColor = if (st.autoReconnect) C.green else C.dim) { st.autoReconnect = !st.autoReconnect; v++ },
+                Tile("Picture in Picture", if (pipOk) onOff(st.pipAuto) else state.s("notSupported"), valueColor = if (pipOk && st.pipAuto) C.green else C.dim) { if (pipOk) { st.pipAuto = !st.pipAuto; v++ } },
+                Tile(state.s("audioDelay"), (if (st.audioDelay > 0) "+" else "") + st.audioDelay + " ms", wide = true) {
+                    st.audioDelay = aSteps[(aSteps.indexOf(st.audioDelay).coerceAtLeast(0) + 1) % aSteps.size]; v++
+                },
+                Tile(state.s("subDelay"), "+" + st.subDelay + " ms") { st.subDelay = sSteps[(sSteps.indexOf(st.subDelay).coerceAtLeast(0) + 1) % sSteps.size]; v++ },
+                Tile(state.s("extPlayer"), extNames[st.extPlayer] ?: st.extPlayer, wide = true) {
+                    val order = listOf("", "vlc", "mx", "ask"); st.extPlayer = order[(order.indexOf(st.extPlayer).coerceAtLeast(0) + 1) % order.size]; v++
+                },
+                Tile(state.s("decoder"), state.s("decoderV")),
+            )
+        }
+        2 -> {
+            val st = state.store
+            val langs = listOf("", "sq", "en", "fr", "de", "it", "tr", "es")
+            fun lname(c: String) = if (c.isBlank()) "Auto" else java.util.Locale(c).getDisplayLanguage(java.util.Locale(state.lang.ifBlank { "en" })).replaceFirstChar { it.uppercase() }
+            val subOpts = listOf("", "off") + langs.drop(1)
+            listOf(
+                Tile(state.s("language"), I18n.langName(state.lang) + " ›", wide = true) { state.go(Screen.LANG) },
+                Tile(state.s("audioLang"), lname(st.audioLang)) { st.audioLang = langs[(langs.indexOf(st.audioLang).coerceAtLeast(0) + 1) % langs.size]; v++ },
+                Tile(state.s("subs"), if (st.subLang == "off") state.s("subsOff") else lname(st.subLang), wide = true) {
+                    st.subLang = subOpts[(subOpts.indexOf(st.subLang).coerceAtLeast(0) + 1) % subOpts.size]; v++
+                },
+                Tile(state.s("subDelay"), "+" + st.subDelay + " ms") {
+                    val sSteps = listOf(0, 250, 500, 1000, 2000, 3000, 5000); st.subDelay = sSteps[(sSteps.indexOf(st.subDelay).coerceAtLeast(0) + 1) % sSteps.size]; v++
+                },
+            )
+        }
         3 -> listOf(
             Tile(state.s("parental"), if (parental) state.s("on") else state.s("off"), wide = true, valueColor = if (parental) C.green else C.dim) {
                 state.requirePin { parental = !parental; state.store.parental = parental; state.unlocked.clear() }
@@ -82,7 +117,7 @@ fun SettingsScreen(state: AppState) {
             Tile(state.s("changePin"), "••••") { state.requirePin { newPin = true } },
         )
         else -> listOf(
-            Tile("Cor IPTV Premium", state.s("version") + " 1.5.5", wide = true),
+            Tile("Cor IPTV Premium", state.s("version") + " 1.6.0", wide = true),
             Tile(state.s("about"), "ⓘ") { info = state.s("about") to state.s("aboutTxt") },
             Tile(state.s("privacy"), "ⓘ", wide = true) { info = state.s("privacy") to state.s("privacyTxt") },
             Tile(state.s("exit"), "⏻", valueColor = Color(0xFFFF8A96)) { state.exitAsk = true },
@@ -98,7 +133,7 @@ fun SettingsScreen(state: AppState) {
                         tabs.forEachIndexed { i, t -> GlossPill(t, { tab = i }, Modifier.fillMaxWidth(), big = true, gold = i == tab) }
                     }
                     Spacer(Modifier.width(44.dp))
-                    Column(Modifier.weight(1f).fillMaxHeight().glassPanel(30.dp).padding(28.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                    Column(Modifier.weight(1f).fillMaxHeight().glassPanel(30.dp).verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                         var i = 0
                         while (i < tiles.size) {
                             val a = tiles[i]

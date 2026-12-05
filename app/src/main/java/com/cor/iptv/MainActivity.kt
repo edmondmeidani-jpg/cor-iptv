@@ -16,10 +16,23 @@ class CorApplication : android.app.Application(), coil.ImageLoaderFactory {
 }
 
 class MainActivity : ComponentActivity() {
+    private lateinit var store: Store
+
+    /** Home button while a channel plays: keep watching in a small window (if enabled and supported). */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Pip.playerOn && store.pipAuto) Pip.enter(this)
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        Pip.active = isInPictureInPictureMode
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val store = Store(applicationContext)
+        store = Store(applicationContext)
         setContent {
             CorApp(store = store, onExit = { finishAffinity() })
         }

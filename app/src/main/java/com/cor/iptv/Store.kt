@@ -42,6 +42,29 @@ class Store(context: Context) {
             return mac
         }
 
+    /* ---- player options ---- */
+    private fun i(k: String, d: Int) = p.getInt(k, d)
+    private fun b(k: String, d: Boolean) = p.getBoolean(k, d)
+    private fun str(k: String, d: String) = p.getString(k, d) ?: d
+
+    /** 0 = auto, otherwise the highest picture height allowed (2160, 1080, 720, 480). */
+    var maxRes: Int get() = i("maxRes", 0); set(v) = p.edit().putInt("maxRes", v).apply()
+    var afr: Boolean get() = b("afr", false); set(v) = p.edit().putBoolean("afr", v).apply()
+    /** 0 fit, 1 zoom, 2 stretch, 3 16:9, 4 4:3 */
+    var aspect: Int get() = i("aspect", 0); set(v) = p.edit().putInt("aspect", v).apply()
+    /** 0 small, 1 normal, 2 large */
+    var buffer: Int get() = i("buffer", 1); set(v) = p.edit().putInt("buffer", v).apply()
+    var autoReconnect: Boolean get() = b("reconnect", true); set(v) = p.edit().putBoolean("reconnect", v).apply()
+    var audioDelay: Int get() = i("aDelay", 0); set(v) = p.edit().putInt("aDelay", v).apply()
+    var subDelay: Int get() = i("sDelay", 0); set(v) = p.edit().putInt("sDelay", v).apply()
+    var pipAuto: Boolean get() = b("pip", true); set(v) = p.edit().putBoolean("pip", v).apply()
+    /** "" internal, "vlc", "mx", "ask" */
+    var extPlayer: String get() = str("ext", ""); set(v) = p.edit().putString("ext", v).apply()
+    /** "" auto, or a language code */
+    var audioLang: String get() = str("aLang", ""); set(v) = p.edit().putString("aLang", v).apply()
+    /** "" auto, "off", or a language code */
+    var subLang: String get() = str("sLang", ""); set(v) = p.edit().putString("sLang", v).apply()
+
     fun recipe(portalId: Long): String? = p.getString("recipe_$portalId", null)
     fun setRecipe(portalId: Long, r: String) = p.edit().putString("recipe_$portalId", r).apply()
 

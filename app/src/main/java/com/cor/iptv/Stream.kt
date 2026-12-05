@@ -21,6 +21,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import kotlinx.coroutines.cancel
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import kotlinx.coroutines.launch
 
 /** Wraps a data source and drops the Icy-MetaData request header, which some IPTV servers reject. */
@@ -53,21 +55,58 @@ object Recipes {
 
 /** Owns one ExoPlayer and tries every way of opening a stream until one works. */
 @OptIn(UnstableApi::class)
-class StreamController(ctx: Context) {
-    // Start fast (0.5 s), then keep a deep buffer (15–60 s); after a stall, refill 3 s before playing again so it doesn't stutter.
+class StreamController(ctx: Context, private val store: Store? = null) {
+    /** Audio delay (ms, + = sound later) and subtitle delay (ms, + = later), changed live from the player options. */
+    @Volatile var audioDelayMs: Int = store?.audioDelay ?: 0
+    @Volatile var subDelayMs: Int = store?.subDelay ?: 0
+    var aspect by mutableStateOf(store?.aspect ?: 0)
+
+    // Start fast (0.5 s), then keep a buffer that depends on the "Buffer" option; after a stall, refill before playing again.
+    private val bufferMs = when (store?.buffer ?: 1) {
+        0 -> intArrayOf(5_000, 20_000, 500, 1_500)
+        2 -> intArrayOf(30_000, 120_000, 1_000, 5_000)
+        else -> intArrayOf(15_000, 60_000, 500, 3_000)
+    }
     val exo: ExoPlayer = ExoPlayer.Builder(ctx)
         .setLoadControl(
             DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15_000, 60_000, 500, 3_000)
+                .setBufferDurationsMs(bufferMs[0], bufferMs[1], bufferMs[2], bufferMs[3])
                 .setPrioritizeTimeOverSizeThresholds(true)
-                .setTargetBufferBytes(64 * 1024 * 1024)
+                .setTargetBufferBytes(if ((store?.buffer ?: 1) == 2) 128 * 1024 * 1024 else 64 * 1024 * 1024)
                 .build()
         )
         .setWakeMode(androidx.media3.common.C.WAKE_MODE_NETWORK)
-        // If the TV's video chip refuses or breaks on a stream, fall back to another decoder instead of freezing.
-        .setRenderersFactory(androidx.media3.exoplayer.DefaultRenderersFactory(ctx).setEnableDecoderFallback(true))
+        // Decoder fallback + live audio / subtitle delay.
+        .setRenderersFactory(CorRenderers(ctx, this))
         .build()
+    private val autoReconnect: Boolean get() = store?.autoReconnect ?: true
     private val appCtx = ctx.applicationContext
+
+    init {
+        applyTrackPrefs()
+        if (store?.afr == true) exo.videoChangeFrameRateStrategy = androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+        else exo.videoChangeFrameRateStrategy = androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+    }
+
+    /** Resolution limit, preferred audio language and subtitles from the settings. */
+    fun applyTrackPrefs() {
+        val st = store ?: return
+        val b = exo.trackSelectionParameters.buildUpon()
+        when (st.maxRes) {
+            0 -> b.clearVideoSizeConstraints()
+            2160 -> b.setMaxVideoSize(3840, 2160)
+            1080 -> b.setMaxVideoSize(1920, 1080)
+            720 -> b.setMaxVideoSize(1280, 720)
+            else -> b.setMaxVideoSize(854, 480)
+        }
+        b.setPreferredAudioLanguage(st.audioLang.ifBlank { null })
+        when (st.subLang) {
+            "off" -> b.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true)
+            "" -> b.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(null)
+            else -> b.setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false).setPreferredTextLanguage(st.subLang)
+        }
+        exo.trackSelectionParameters = b.build()
+    }
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
     /** MAC portals give a one-time link per connection: fetch a fresh one before every new try. */
     private var refresher: (suspend () -> List<String>)? = null
@@ -101,7 +140,7 @@ class StreamController(ctx: Context) {
             val now = android.os.SystemClock.elapsedRealtime()
             if (candidates.isNotEmpty() && !failed && exo.playbackState == Player.STATE_BUFFERING && bufferingSince > 0) {
                 val stuck = now - bufferingSince
-                if (readyOnce && stuck > 12_000) {
+                if (readyOnce && autoReconnect && stuck > 12_000) {
                     // was playing, now frozen: reconnect to the same address
                     bufferingSince = now
                     startFresh(attempt, keepReady = true)
@@ -123,7 +162,7 @@ class StreamController(ctx: Context) {
             override fun onAvailable(network: android.net.Network) {
                 main.post {
                     if (released || candidates.isEmpty()) return@post
-                    if (failed || exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_BUFFERING) {
+                    if (autoReconnect && (failed || exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_BUFFERING)) {
                         failed = false
                         startFresh(if (readyOnce) attempt else 0, keepReady = readyOnce)
                     }
@@ -162,7 +201,7 @@ class StreamController(ctx: Context) {
                 }
                 // The stream was playing and dropped: never give up. Reconnect with a short pause;
                 // every 4th failure try the next way of opening it (and wrap around).
-                if (readyOnce) {
+                if (readyOnce && autoReconnect) {
                     reconnects++
                     buffering = true
                     val next = if (reconnects % 4 == 0 && candidates.size > 1) (attempt + 1) % candidates.size else attempt
@@ -306,19 +345,71 @@ class StreamController(ctx: Context) {
 @OptIn(UnstableApi::class)
 @androidx.compose.runtime.Composable
 fun StreamSurface(ctrl: StreamController, modifier: androidx.compose.ui.Modifier) {
-    androidx.compose.ui.viewinterop.AndroidView(
-        factory = { c ->
-            androidx.media3.ui.PlayerView(c).apply {
-                useController = false
-                player = ctrl.exo
-                resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                keepScreenOn = true
-                setFocusable(false)
+    val fixed = when (ctrl.aspect) { 3 -> 16f / 9f; 4 -> 4f / 3f; else -> 0f }
+    androidx.compose.foundation.layout.Box(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { c ->
+                androidx.media3.ui.PlayerView(c).apply {
+                    useController = false
+                    player = ctrl.exo
+                    resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    keepScreenOn = true
+                    setFocusable(false)
+                }
+            },
+            update = { v ->
+                v.resizeMode = when (ctrl.aspect) {
+                    1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                    2, 3, 4 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+                    else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                }
+            },
+            modifier = if (fixed > 0f) androidx.compose.ui.Modifier.fillMaxSize().aspectRatio(fixed, matchHeightConstraintsFirst = true)
+            else androidx.compose.ui.Modifier.fillMaxSize(),
+        )
+    }
+}
+
+/** Renderers with decoder fallback, a video clock offset (= audio delay) and delayed subtitles. */
+@OptIn(UnstableApi::class)
+class CorRenderers(ctx: Context, private val ctrl: StreamController) : androidx.media3.exoplayer.DefaultRenderersFactory(ctx) {
+    init { setEnableDecoderFallback(true) }
+
+    override fun buildVideoRenderers(
+        context: Context,
+        extensionRendererMode: Int,
+        mediaCodecSelector: androidx.media3.exoplayer.mediacodec.MediaCodecSelector,
+        enableDecoderFallback: Boolean,
+        eventHandler: android.os.Handler,
+        eventListener: androidx.media3.exoplayer.video.VideoRendererEventListener,
+        allowedVideoJoiningTimeMs: Long,
+        out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>,
+    ) {
+        out.add(object : androidx.media3.exoplayer.video.MediaCodecVideoRenderer(
+            context, androidx.media3.exoplayer.mediacodec.DefaultMediaCodecAdapterFactory(), mediaCodecSelector,
+            allowedVideoJoiningTimeMs, enableDecoderFallback, eventHandler, eventListener, 50,
+        ) {
+            // Showing the picture a little earlier / later than the sound = audio delay.
+            override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
+                super.render(positionUs + ctrl.audioDelayMs * 1000L, elapsedRealtimeUs)
             }
-        },
-        update = { v ->
-            v.resizeMode = if (ctrl.zoom) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-        },
-        modifier = modifier,
-    )
+        })
+    }
+
+    override fun buildTextRenderers(
+        context: Context,
+        output: androidx.media3.exoplayer.text.TextOutput,
+        outputLooper: android.os.Looper,
+        extensionRendererMode: Int,
+        out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>,
+    ) {
+        val h = android.os.Handler(outputLooper)
+        val delayed = object : androidx.media3.exoplayer.text.TextOutput {
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) {
+                val d = ctrl.subDelayMs
+                if (d <= 0) output.onCues(cueGroup) else h.postDelayed({ output.onCues(cueGroup) }, d.toLong())
+            }
+        }
+        super.buildTextRenderers(context, delayed, outputLooper, extensionRendererMode, out)
+    }
 }

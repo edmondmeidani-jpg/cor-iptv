@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
@@ -88,8 +89,40 @@ fun PlayerScreen(state: AppState) {
     }
     val mediaKey = item?.key ?: ("EP:" + (episode?.id ?: ""))
 
-    val ctrl = remember { StreamController(ctx) }
-    DisposableEffect(Unit) { onDispose { ctrl.release() } }
+    val ctrl = remember { StreamController(ctx, state.store) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    DisposableEffect(Unit) {
+        Pip.playerOn = true
+        onDispose { Pip.playerOn = false; ctrl.release() }
+    }
+    // Leaving the app (not into picture-in-picture): pause; coming back: play again.
+    val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        var wasPlaying = false
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP) { wasPlaying = ctrl.exo.playWhenReady; ctrl.exo.pause() }
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_START && wasPlaying) ctrl.exo.play()
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+    // Auto Frame Rate: switch the TV's refresh rate to the video's (24 / 25 / 30 / 50 / 60 Hz).
+    DisposableEffect(Unit) {
+        val act = ctx as? Activity
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                if (act != null && state.store.afr) matchFrameRate(act, tracks)
+            }
+        }
+        ctrl.exo.addListener(listener)
+        onDispose {
+            ctrl.exo.removeListener(listener)
+            if (act != null && android.os.Build.VERSION.SDK_INT >= 23) {
+                val lp = act.window.attributes
+                if (lp.preferredDisplayModeId != 0) { lp.preferredDisplayModeId = 0; act.window.attributes = lp }
+            }
+        }
+    }
     var overlay by remember { mutableStateOf(true) }
     var showEpg by remember { mutableStateOf(false) }
     var tracks by remember { mutableStateOf(false) }
@@ -104,6 +137,12 @@ fun PlayerScreen(state: AppState) {
     val drawerOn = isLive && state.playList.size > 1
 
     LaunchedEffect(mediaKey) {
+        // External player chosen in the settings: hand the stream over and come back to the list.
+        if (state.store.extPlayer.isNotBlank()) {
+            val ok = openExternal(ctx, state, item, series, episode, title, state.store.extPlayer)
+            if (ok) { state.back(); return@LaunchedEffect }
+            state.toast = state.s("extMissing")
+        }
         ctrl.load(state, item, series, episode)
     }
 
@@ -266,7 +305,7 @@ fun PlayerScreen(state: AppState) {
             }
         }
 
-        if (overlay) {
+        if (overlay && !Pip.active) {
             val left = if (drawerOn) drawerW + 16.dp else 0.dp
             var clock by remember { mutableStateOf("") }
             LaunchedEffect(Unit) { while (true) { clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date()); delay(10_000) } }
@@ -348,70 +387,207 @@ fun PlayerScreen(state: AppState) {
                             GlossPill(if (big) (if (ctrl.playing) "⏸ Pause" else "▶ Play") else (if (ctrl.playing) "⏸" else "▶"), { togglePlay() }, Modifier.weight(1.1f), big = big)
                             if (!isLive) GlossPill("+10s", { exo.seekTo(exo.currentPosition + 10_000); overlayTick++ }, mod, big = big)
                             if (isLive || isEpisode) GlossPill(if (isLive) "CH+" else "⏭", { step(1) }, mod, big = big)
-                            GlossPill(if (big) state.s("audioSubs") else "A/T", { tracks = true; overlayTick++ }, Modifier.weight(if (big) 1.6f else 1f), big = big)
+                            GlossPill(if (big) "⚙ " + state.s("playerOpts") else "⚙", { tracks = true; overlayTick++ }, Modifier.weight(if (big) 1.6f else 1f), big = big)
                             if (isLive) GlossPill("EPG", { showEpg = !showEpg; overlayTick++ }, mod, big = big)
-                            GlossPill(if (big) "⛶ " + state.s("fullScreen") else "⛶", { ctrl.zoom = !ctrl.zoom; overlayTick++ }, Modifier.weight(if (big) 1.5f else 1f), big = big, gold = ctrl.zoom)
+                            GlossPill(if (big) "⛶ " + state.s("fullScreen") else "⛶", { ctrl.aspect = if (ctrl.aspect == 1) (state.store.aspect.takeIf { it != 1 } ?: 0) else 1; overlayTick++ }, Modifier.weight(if (big) 1.5f else 1f), big = big, gold = ctrl.aspect == 1)
                         }
                     }
                 }
                 }
             }
         }
-        if (tracks) TracksDialog(state, ctrl) { tracks = false }
+        if (tracks) PlayerOptions(state, ctrl, onExternal = { which ->
+            tracks = false
+            scope.launch {
+                ctrl.exo.stop()
+                if (!openExternal(ctx, state, item, series, episode, title, which)) { state.toast = state.s("extMissing"); ctrl.retry() }
+            }
+        }) { tracks = false }
     }
 }
 
+/** Picture-in-picture state shared with the activity. */
+object Pip {
+    var active by mutableStateOf(false)
+    @Volatile var playerOn = false
+
+    fun supported(act: Activity): Boolean =
+        android.os.Build.VERSION.SDK_INT >= 26 && act.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    fun enter(act: Activity): Boolean {
+        if (!supported(act)) return false
+        return runCatching {
+            act.enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build())
+        }.getOrDefault(false)
+    }
+}
+
+/** Picks the display mode whose refresh rate matches the video (same resolution), on TVs that offer it. */
+private fun matchFrameRate(act: Activity, tracks: androidx.media3.common.Tracks) {
+    if (android.os.Build.VERSION.SDK_INT < 23) return
+    val g = tracks.groups.firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO && it.isSelected } ?: return
+    var fps = -1f
+    for (i in 0 until g.length) if (g.isTrackSelected(i)) fps = g.getTrackFormat(i).frameRate
+    if (fps <= 0f) return
+    @Suppress("DEPRECATION")
+    val display = act.windowManager.defaultDisplay ?: return
+    val cur = display.mode
+    val modes = display.supportedModes.filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+    val best = modes.firstOrNull { kotlin.math.abs(it.refreshRate - fps) < 0.1f }
+        ?: modes.firstOrNull { kotlin.math.abs(it.refreshRate - fps * 2) < 0.15f }
+        ?: return
+    val lp = act.window.attributes
+    if (lp.preferredDisplayModeId != best.modeId) { lp.preferredDisplayModeId = best.modeId; act.window.attributes = lp }
+}
+
+/** Opens the stream in VLC, MX Player or the system chooser. Returns false when that player isn't installed. */
+suspend fun openExternal(ctx: android.content.Context, state: AppState, item: Item?, series: Item?, episode: Episode?, title: String, which: String): Boolean {
+    val p = state.provider() ?: return false
+    val url = try {
+        (if (episode != null && series != null) p.episodeUrls(series, episode) else if (item != null) p.streamUrls(item) else emptyList()).firstOrNull()
+    } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; null } ?: return false
+    val ua = p.playHeaders()["User-Agent"] ?: Net.PLAYER_UA
+    fun base() = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+        setDataAndType(android.net.Uri.parse(url), "video/*")
+        putExtra("title", title)
+        putExtra("headers", arrayOf("User-Agent", ua))
+        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val pkgs = when (which) {
+        "vlc" -> listOf("org.videolan.vlc")
+        "mx" -> listOf("com.mxtech.videoplayer.ad", "com.mxtech.videoplayer.pro")
+        else -> emptyList()
+    }
+    return try {
+        if (pkgs.isEmpty()) {
+            ctx.startActivity(android.content.Intent.createChooser(base(), title).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } else {
+            val pkg = pkgs.firstOrNull { runCatching { ctx.packageManager.getPackageInfo(it, 0) }.isSuccess } ?: return false
+            ctx.startActivity(base().setPackage(pkg))
+            true
+        }
+    } catch (e: Exception) { false }
+}
+
 @Composable
-private fun TracksDialog(state: AppState, ctrl: StreamController, onDismiss: () -> Unit) {
+private fun OptTitle(t: String) = Text(t, color = C.gold, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun OptRow(content: @Composable () -> Unit) =
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+
+/** Everything about the picture and sound while watching: quality, audio, subtitles, aspect, delays, PiP, external players. */
+@Composable
+private fun PlayerOptions(state: AppState, ctrl: StreamController, onExternal: (String) -> Unit, onDismiss: () -> Unit) {
     val exo = ctrl.exo
-    val groups = exo.currentTracks.groups
+    val ctx = LocalContext.current
+    var tick by remember { mutableIntStateOf(0) }
+    val groups = remember(tick) { exo.currentTracks.groups }
+    val video = groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
     val audio = groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_AUDIO }
     val text = groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT }
+    var aDelay by remember { mutableIntStateOf(ctrl.audioDelayMs) }
+    var sDelay by remember { mutableIntStateOf(ctrl.subDelayMs) }
     fun label(f: androidx.media3.common.Format, n: Int): String =
         listOfNotNull(f.label, f.language?.let { java.util.Locale(it).displayLanguage.ifBlank { it } }).firstOrNull() ?: ("#" + n)
+    fun sel(on: Boolean, t: String) = (if (on) "● " else "○ ") + t
+    val manualVideo = exo.trackSelectionParameters.overrides.keys.any { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.glassPanel(24.dp).background(Color(0xE60E1640)).padding(20.dp).heightIn(max = 520.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.glassPanel(24.dp).background(Color(0xF00E1640)).padding(20.dp).heightIn(max = 600.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Title(state.s("audioSubs"), 22)
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text(state.s("audio"), color = C.gold, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
-                var n = 0
-                if (audio.sumOf { it.length } <= 1) item { Dim(state.s("noTracks"), 15) }
-                else audio.forEach { g ->
-                    for (i in 0 until g.length) {
-                        n++
-                        val nn = n
-                        item {
-                            Pill((if (g.isTrackSelected(i)) "● " else "○ ") + label(g.getTrackFormat(i), nn), onClick = {
-                                exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-                                    .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i)).build()
-                                onDismiss()
-                            }, modifier = Modifier.fillMaxWidth())
+            Title("⚙ " + state.s("playerOpts"), 22)
+            LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // resolution
+                item { OptTitle(state.s("resolution")) }
+                item {
+                    OptRow {
+                        Pill(sel(!manualVideo, "Auto"), onClick = {
+                            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().clearOverridesOfType(androidx.media3.common.C.TRACK_TYPE_VIDEO).build(); tick++
+                        })
+                        video.forEach { g ->
+                            for (i in 0 until g.length) {
+                                val f = g.getTrackFormat(i)
+                                val name = (if (f.height > 0) "${f.height}p" else "#${i + 1}") + (if (f.bitrate > 0) " · " + "%.1f".format(f.bitrate / 1_000_000f) + " Mb" else "")
+                                Pill(sel(manualVideo && g.isTrackSelected(i), name), onClick = {
+                                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                                        .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i)).build(); tick++
+                                })
+                            }
                         }
                     }
                 }
-                item { Text(state.s("subs"), color = C.gold, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+                if (video.sumOf { it.length } <= 1) item { Dim(state.s("oneQuality"), 14) }
+                // audio
+                item { OptTitle(state.s("audio")) }
                 item {
-                    Pill(state.s("subsOff"), onClick = {
-                        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build()
-                        onDismiss()
-                    }, modifier = Modifier.fillMaxWidth())
+                    OptRow {
+                        if (audio.sumOf { it.length } <= 1) Dim(state.s("noTracks"), 14)
+                        else { var n = 0
+                            audio.forEach { g -> for (i in 0 until g.length) { n++; val nn = n
+                                Pill(sel(g.isTrackSelected(i), label(g.getTrackFormat(i), nn)), onClick = {
+                                    exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                                        .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i)).build(); tick++
+                                })
+                            } } }
+                    }
                 }
-                var m = 0
-                text.forEach { g ->
-                    for (i in 0 until g.length) {
-                        m++
-                        val mm = m
-                        item {
-                            Pill((if (g.isTrackSelected(i)) "● " else "○ ") + label(g.getTrackFormat(i), mm), onClick = {
+                // subtitles
+                item { OptTitle(state.s("subs")) }
+                item {
+                    OptRow {
+                        val off = exo.trackSelectionParameters.disabledTrackTypes.contains(androidx.media3.common.C.TRACK_TYPE_TEXT)
+                        Pill(sel(off, state.s("subsOff")), onClick = {
+                            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon().setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build(); tick++
+                        })
+                        var m = 0
+                        text.forEach { g -> for (i in 0 until g.length) { m++; val mm = m
+                            Pill(sel(!off && g.isTrackSelected(i), label(g.getTrackFormat(i), mm)), onClick = {
                                 exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                                     .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false)
-                                    .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i)).build()
-                                onDismiss()
-                            }, modifier = Modifier.fillMaxWidth())
+                                    .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i)).build(); tick++
+                            })
+                        } }
+                    }
+                }
+                // aspect
+                item { OptTitle(state.s("aspect")) }
+                item {
+                    OptRow {
+                        aspectNames(state).forEachIndexed { i, n -> Pill(sel(ctrl.aspect == i, n), onClick = { ctrl.aspect = i }) }
+                    }
+                }
+                // delays
+                item { OptTitle(state.s("audioDelay") + ": " + (if (aDelay > 0) "+" else "") + aDelay + " ms") }
+                item {
+                    OptRow {
+                        listOf(-100, -50, 50, 100).forEach { d ->
+                            Pill((if (d > 0) "+" else "") + d, onClick = { aDelay = (aDelay + d).coerceIn(-2000, 2000); ctrl.audioDelayMs = aDelay; state.store.audioDelay = aDelay })
                         }
+                        Pill("0", onClick = { aDelay = 0; ctrl.audioDelayMs = 0; state.store.audioDelay = 0 })
+                    }
+                }
+                item { OptTitle(state.s("subDelay") + ": +" + sDelay + " ms") }
+                item {
+                    OptRow {
+                        listOf(-500, -250, 250, 500).forEach { d ->
+                            Pill((if (d > 0) "+" else "") + d, onClick = { sDelay = (sDelay + d).coerceIn(0, 10_000); ctrl.subDelayMs = sDelay; state.store.subDelay = sDelay })
+                        }
+                        Pill("0", onClick = { sDelay = 0; ctrl.subDelayMs = 0; state.store.subDelay = 0 })
+                    }
+                }
+                // PiP + external
+                item { OptTitle(state.s("more")) }
+                item {
+                    OptRow {
+                        val act = ctx as? Activity
+                        if (act != null && Pip.supported(act)) Pill("▣ Picture in Picture", onClick = { onDismiss(); Pip.enter(act) })
+                        Pill("VLC", onClick = { onExternal("vlc") })
+                        Pill("MX Player", onClick = { onExternal("mx") })
+                        Pill(state.s("extAsk"), onClick = { onExternal("ask") })
                     }
                 }
             }
@@ -420,6 +596,7 @@ private fun TracksDialog(state: AppState, ctrl: StreamController, onDismiss: () 
     }
 }
 
+fun aspectNames(state: AppState) = listOf(state.s("aFit"), "Zoom", state.s("aStretch"), "16:9", "4:3")
 
 /** Channel list on the left of the player: tap the screen, pick another channel. */
 @Composable

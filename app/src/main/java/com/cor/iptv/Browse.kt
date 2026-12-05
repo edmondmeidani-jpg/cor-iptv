@@ -500,7 +500,7 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
     }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var preview by remember(list) { mutableIntStateOf(0) }
-    val ctrl = remember { StreamController(ctx) }
+    val ctrl = remember { StreamController(ctx, state.store) }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { ctrl.release() } }
     val cur = list.getOrNull(preview)
     var epg by remember(cur?.key) { mutableStateOf<List<EpgEntry>>(emptyList()) }
