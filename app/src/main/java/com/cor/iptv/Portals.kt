@@ -119,8 +119,8 @@ fun PortalsScreen(state: AppState) {
                 }
             }
             if (wide) Spacer(Modifier.weight(1f)) else Spacer(Modifier.height(14.dp))
-            val pills = listOf<Pair<String, () -> Unit>>(
-                state.s("scanPhone") to { qr = true },
+            // "Scan with phone" only makes sense on the TV: on a phone the portal is typed right here.
+            val pills = (if (wide) listOf<Pair<String, () -> Unit>>(state.s("scanPhone") to { qr = true }) else emptyList()) + listOf<Pair<String, () -> Unit>>(
                 state.s("settings") to { state.go(Screen.SETTINGS) },
                 state.s("language") + ": " + state.lang.uppercase() to { state.go(Screen.LANG) },
                 state.s("exit") to { state.exitAsk = true },
