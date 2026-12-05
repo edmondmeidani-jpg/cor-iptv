@@ -130,17 +130,17 @@ fun SettingsScreen(state: AppState) {
                 Tile(state.s("netDecErrors"), "${Diag.netErrors} / ${Diag.decoderErrors}"),
                 Tile(state.s("crashReports"), Diag.crashCount().toString(), wide = true, valueColor = if (Diag.crashCount() > 0) Color(0xFFFF8A96) else C.green),
                 Tile(state.s("performance"), "RAM ${Diag.appMemoryMb()} MB · ${Diag.plays} " + state.s("plays")),
-                Tile(state.s("exportDiag"), "⇪", wide = true) { Diag.share(ctxS, Diag.report(ctxS, SmartOptimizer.analyze(ctxS, st))); state.toast = state.s("exportDiag") },
+                Tile(state.s("exportDiag"), "›", wide = true) { Diag.share(ctxS, Diag.report(ctxS, SmartOptimizer.analyze(ctxS, st))); state.toast = state.s("exportDiag") },
                 Tile(state.s("clearDiag"), "🗑") {
                     Diag.clear(); st.preferSoftware = false; st.decoderErrors = 0; v++; state.toast = state.s("clearDiag")
                 },
             )
         }
         else -> listOf(
-            Tile("COR IPTV PREMIUM", state.s("version") + " 1.7.0", wide = true),
+            Tile("COR IPTV PREMIUM", state.s("version") + " 1.7.1", wide = true),
             Tile(state.s("about"), "ⓘ") { info = state.s("about") to state.s("aboutTxt") },
             Tile(state.s("privacy"), "ⓘ", wide = true) { info = state.s("privacy") to state.s("privacyTxt") },
-            Tile(state.s("exit"), "⏻", valueColor = Color(0xFFFF8A96)) { state.exitAsk = true },
+            Tile(state.s("exit"), "›", valueColor = Color(0xFFFF8A96)) { state.exitAsk = true },
         )
     }
     Column(Modifier.fillMaxSize()) {
@@ -281,8 +281,9 @@ fun ExitDialog(state: AppState, onExit: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text("⏻", fontSize = 40.sp, color = Color(0xFFFF8A96))
-            Title(state.s("exitQ"), 20)
+            BrandLogo(84.dp)
+            GoldTitle("COR IPTV PREMIUM", 22)
+            Text(state.s("exitQ"), color = C.text, fontSize = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Pill(state.s("exitYes"), onClick = onExit, color = Color(0xFFFF8A96))
                 Pill(state.s("cancel"), onClick = { state.exitAsk = false }, primary = true)

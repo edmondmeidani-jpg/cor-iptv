@@ -114,10 +114,23 @@ private fun CorAppContent(store: Store, onExit: () -> Unit) {
     }
 }
 
-private fun daysLeft(exp: String): Int? {
-    val m = Regex("(\\d{2})\\.(\\d{2})\\.(\\d{4})").find(exp) ?: return null
+/** Days until the subscription ends; understands 16.01.2028, 2028-01-16 and "January 16, 2028, 7:00 pm". */
+fun daysLeft(exp: String): Int? {
     val cal = java.util.Calendar.getInstance()
-    cal.set(m.groupValues[3].toInt(), m.groupValues[2].toInt() - 1, m.groupValues[1].toInt(), 23, 59)
+    val dmy = Regex("(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})").find(exp)
+    val ymd = Regex("(\\d{4})-(\\d{1,2})-(\\d{1,2})").find(exp)
+    val mdy = Regex("([A-Za-z]{3,})\\.? (\\d{1,2}),? (\\d{4})").find(exp)
+    when {
+        dmy != null -> cal.set(dmy.groupValues[3].toInt(), dmy.groupValues[2].toInt() - 1, dmy.groupValues[1].toInt(), 23, 59)
+        ymd != null -> cal.set(ymd.groupValues[1].toInt(), ymd.groupValues[2].toInt() - 1, ymd.groupValues[3].toInt(), 23, 59)
+        mdy != null -> {
+            val months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+            val mo = months.indexOf(mdy.groupValues[1].take(3).lowercase())
+            if (mo < 0) return null
+            cal.set(mdy.groupValues[3].toInt(), mo, mdy.groupValues[2].toInt(), 23, 59)
+        }
+        else -> return null
+    }
     return ((cal.timeInMillis - System.currentTimeMillis()) / 86_400_000L).toInt()
 }
 
