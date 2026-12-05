@@ -90,6 +90,8 @@ class StreamController(ctx: Context, private val store: Store? = null) {
 
     init {
         applyTrackPrefs()
+        if (store?.afr == true) exo.videoChangeFrameRateStrategy = androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
+        else exo.videoChangeFrameRateStrategy = androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         exo.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
             override fun onBandwidthEstimate(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, totalLoadTimeMs: Int, totalBytesLoaded: Long, bitrateEstimate: Long) {
                 engine.bandwidthKbps = bitrateEstimate / 1000
@@ -116,9 +118,6 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         engine.bufferMs = (exo.bufferedPosition - exo.currentPosition).coerceAtLeast(0L)
         engine.readMemory()
         engine.readNetwork()
-    }
-        if (store?.afr == true) exo.videoChangeFrameRateStrategy = androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS
-        else exo.videoChangeFrameRateStrategy = androidx.media3.common.C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
     }
 
     /** Resolution limit, preferred audio language and subtitles from the settings. */
