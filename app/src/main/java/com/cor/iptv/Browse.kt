@@ -503,6 +503,8 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
     var preview by remember(list) { mutableIntStateOf(0) }
     // The preview follows the remote: stop on a channel for a moment and it plays on the right.
     var focusedIdx by remember(list) { mutableIntStateOf(0) }
+    val ctrl = remember { StreamController(ctx, state.store) }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { ctrl.release() } }
     // While you scroll, the preview pauses (no video decoding behind the list = smooth scrolling); it plays again when you stop.
     var paused by remember(list) { mutableStateOf(false) }
     LaunchedEffect(focusedIdx) {
@@ -511,8 +513,6 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
         if (preview == focusedIdx) { if (paused) { paused = false; ctrl.retry() } }
         else { paused = false; preview = focusedIdx }
     }
-    val ctrl = remember { StreamController(ctx, state.store) }
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { ctrl.release() } }
     val cur = list.getOrNull(preview)
     var epg by remember(cur?.key) { mutableStateOf<List<EpgEntry>>(emptyList()) }
     LaunchedEffect(cur?.key) {
