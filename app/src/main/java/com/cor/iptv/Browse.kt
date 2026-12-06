@@ -254,14 +254,14 @@ fun QualityBadges(modifier: Modifier = Modifier, small: Boolean = false) {
         listOf("4K", "HD").forEachIndexed { i, b ->
             if (i == 1) Spacer(Modifier.weight(1f))
             Text(b, color = C.text, fontSize = if (small) 11.sp else 13.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.background(Color(0xCC141A40), RoundedCornerShape(6.dp)).border(1.dp, C.gold, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                modifier = Modifier.background(Color(0xCC1A1518), RoundedCornerShape(6.dp)).border(1.dp, C.gold, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
         }
     }
 }
 
 @Composable
 fun Poster(state: AppState, it: Item, onClick: () -> Unit) {
-    FocusCard(onClick = onClick, modifier = Modifier.fillMaxWidth().aspectRatio(0.7f), shape = RoundedCornerShape(16.dp), background = Brush.verticalGradient(listOf(Color(0xFF2A3270), Color(0xFF141A44)))) {
+    FocusCard(onClick = onClick, modifier = Modifier.fillMaxWidth().aspectRatio(0.7f), shape = RoundedCornerShape(16.dp), background = Brush.verticalGradient(listOf(Color(0xFF2A3270), Color(0xFF1A1418)))) {
         Box(Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(12.dp))) {
             if (it.logo.isNotBlank()) AsyncImage(model = it.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { GoldTitle(it.name.take(18), 16, align = androidx.compose.ui.text.style.TextAlign.Center) }
@@ -270,10 +270,10 @@ fun Poster(state: AppState, it: Item, onClick: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth().padding(6.dp)) {
                 if (it.rating.isNotBlank()) Text("★ " + it.rating, color = C.text, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.background(Color(0xCC141A40), RoundedCornerShape(6.dp)).border(1.dp, C.gold, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                    modifier = Modifier.background(Color(0xCC1A1518), RoundedCornerShape(6.dp)).border(1.dp, C.gold, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
                 Spacer(Modifier.weight(1f))
                 Text((if (state.isFav(it)) "♥ " else "") + it.year.ifBlank { "HD" }, color = C.text, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.background(Color(0xCC141A40), RoundedCornerShape(6.dp)).border(1.dp, C.gold, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                    modifier = Modifier.background(Color(0xCC1A1518), RoundedCornerShape(6.dp)).border(1.dp, C.gold, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
             }
         }
     }
@@ -311,8 +311,8 @@ fun SeriesScreen(state: AppState) {
                 val shown = list.filter { it.season == season }
                 val first = shown.firstOrNull()
                 val cover: @Composable (Modifier) -> Unit = { m ->
-                    Column(m.glassPanel(26.dp).border(2.dp, Brush.verticalGradient(listOf(Color(0xAA6A8CFF), Color(0x334F7BFF))), RoundedCornerShape(26.dp)).padding(12.dp)) {
-                        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)).border(2.dp, C.rim, RoundedCornerShape(18.dp)).background(Color(0xFF0A0E24))) {
+                    Column(m.glassPanel(26.dp).border(2.dp, Brush.verticalGradient(listOf(Color(0xAAE9C48A), Color(0x33E9C48A))), RoundedCornerShape(26.dp)).padding(12.dp)) {
+                        Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(18.dp)).border(2.dp, C.rim, RoundedCornerShape(18.dp)).background(Color(0xFF0E0B0D))) {
                             if (series.logo.isNotBlank()) AsyncImage(model = series.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x990A0E24)))))
                             GoldTitle(series.name.uppercase(), if (wide) 34 else 22, serif = false, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp), align = TextAlign.End)
@@ -340,12 +340,12 @@ fun SeriesScreen(state: AppState) {
                                 shape = RoundedCornerShape(22.dp),
                             ) {
                                 Column(Modifier.fillMaxSize().padding(10.dp)) {
-                                    Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).border(1.5.dp, C.rim, RoundedCornerShape(16.dp)).background(Color(0xFF0A0E24))) {
+                                    Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(16.dp)).border(1.5.dp, C.rim, RoundedCornerShape(16.dp)).background(Color(0xFF0E0B0D))) {
                                         if (series.logo.isNotBlank()) AsyncImage(model = series.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                                         Box(Modifier.fillMaxSize().background(Color(0x55000000)))
                                         Text("▶", color = C.gold, fontSize = if (wide) 42.sp else 28.sp, modifier = Modifier.align(Alignment.Center))
                                         Text("E" + ep.number, color = C.white, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0xCC141A40), RoundedCornerShape(6.dp)).border(1.dp, C.gold, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                                            modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color(0xCC1A1518), RoundedCornerShape(6.dp)).border(1.dp, C.gold, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
                                     }
                                     Spacer(Modifier.height(8.dp))
                                     Text(state.s("episode").let { if (it == "episode") "Episode" else it } + " " + ep.number + ": " + ep.title,
@@ -469,7 +469,7 @@ fun SearchScreen(state: AppState) {
 @Composable
 fun CategoryPanel(state: AppState, cats: List<Category>, chips: List<Pair<String, String>>, selected: String, pick: (String) -> Unit, modifier: Modifier) {
     LazyColumn(
-        modifier.glassPanel(28.dp).border(2.dp, Brush.verticalGradient(listOf(Color(0xAA6A8CFF), Color(0x334F7BFF), Color(0xAA6A8CFF))), RoundedCornerShape(28.dp)).padding(12.dp),
+        modifier.glassPanel(28.dp).border(2.dp, Brush.verticalGradient(listOf(Color(0xAAE9C48A), Color(0x33E9C48A), Color(0xAAE9C48A))), RoundedCornerShape(28.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items(chips) { (id, name) ->
@@ -575,7 +575,7 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(24.dp))
-                .border(3.dp, Brush.verticalGradient(listOf(Color(0xFF9FF5EA), Color(0xFF2FD6C8), Color(0xFF4F7BFF))), RoundedCornerShape(24.dp))
+                .border(3.dp, Brush.verticalGradient(listOf(Color(0xFFF2D7A6), Color(0xFFD9A863), Color(0xFFC98F4A))), RoundedCornerShape(24.dp))
                 .padding(8.dp).clip(RoundedCornerShape(18.dp)).background(Color.Black),
         ) {
             StreamSurface(ctrl, Modifier.fillMaxSize())
@@ -619,7 +619,7 @@ fun VodArea(state: AppState, section: Section, list: List<Item>?, loading: Boole
     }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Box(
-            Modifier.fillMaxWidth().height(300.dp).glassPanel(26.dp).padding(8.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF0A0E24)),
+            Modifier.fillMaxWidth().height(300.dp).glassPanel(26.dp).padding(8.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xFF0E0B0D)),
         ) {
             if (hero.logo.isNotBlank()) {
                 AsyncImage(model = hero.logo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -655,7 +655,7 @@ fun EpgLine(text: String, now: Boolean) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (now) Color(0x40FFFFFF) else Color(0x1AFFFFFF)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(5.dp).height(48.dp).background(if (now) C.goldBrush else Brush.verticalGradient(listOf(Color(0x664F7BFF), Color(0x664F7BFF)))))
+        Box(Modifier.width(5.dp).height(48.dp).background(if (now) C.goldBrush else Brush.verticalGradient(listOf(Color(0x66E9C48A), Color(0x66E9C48A)))))
         Spacer(Modifier.width(14.dp))
         Text(text, color = C.text, fontSize = 22.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }

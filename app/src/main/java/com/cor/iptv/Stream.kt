@@ -590,6 +590,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         val urls = try {
             when {
                 p == null -> emptyList()
+                item != null && item.isReplay -> item.url.split('\n').filter { it.isNotBlank() }
                 episode != null && series != null -> p.episodeUrls(series, episode)
                 // Channel Engine: use the address prepared while the previous channel played
                 item != null -> ChannelEngine.take(state, item)?.also { prepared = true } ?: p.streamUrls(item)
@@ -610,7 +611,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         val h = p.playHeaders()
         val isMac = state.activePortal?.kind == PortalKind.MAC
         loadGen++
-        refresher = if (isMac) ({
+        refresher = if (isMac && item?.isReplay != true) ({
             when {
                 episode != null && series != null -> p.episodeUrls(series, episode)
                 item != null -> p.streamUrls(item)

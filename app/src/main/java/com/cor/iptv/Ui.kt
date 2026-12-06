@@ -34,24 +34,26 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 
 object C {
-    val bg = Brush.verticalGradient(listOf(Color(0xFF0E1640), Color(0xFF1A1248), Color(0xFF0A2A3A)))
-    val gold = Color(0xFFFFB062)
-    val gold2 = Color(0xFFFF7A3D)
-    val text = Color(0xFFFFF1E8)
-    val white = Color(0xFFFFFAF6)
-    val dim = Color(0xFFC9BED9)
-    val glass = Color(0x40302A78)
-    val glassBorder = Color(0x55FFFFFF)
-    val red = Color(0xFFFF6B6B)
+    // COR PREMIUM: black, bordeaux and champagne gold
+    val bg = Brush.verticalGradient(listOf(Color(0xFF151217), Color(0xFF100D10), Color(0xFF0B090B)))
+    val gold = Color(0xFFE9C48A)
+    val gold2 = Color(0xFFC98F4A)
+    val text = Color(0xFFF2E6D2)
+    val white = Color(0xFFFFF8EE)
+    val dim = Color(0xFFAA9C8C)
+    val glass = Color(0x402A2326)
+    val glassBorder = Color(0x55E9C48A)
+    val red = Color(0xFFE0485A)
     val green = Color(0xFF5FE0A8)
-    val orange = Color(0xFFFFB057)
-    val blue = Color(0xFF4F7BFF)
-    val purple = Color(0xFFA35CFF)
-    val teal = Color(0xFF2FD6C8)
-    val goldBrush = Brush.verticalGradient(listOf(Color(0xFFFFC15A), Color(0xFFFF7A3D), Color(0xFFE5243A)))
-    val goldText = Brush.verticalGradient(listOf(Color(0xFFFFD38A), Color(0xFFFF8A4D), Color(0xFFF0504A)))
-    val rim = Brush.linearGradient(listOf(Color(0x80FFFFFF), Color(0x40FF8FB8), Color(0x6680D8FF)))
-    val glassFill = Brush.verticalGradient(listOf(Color(0x664A3C9A), Color(0x4D2A2070), Color(0x66140F40)))
+    val orange = Color(0xFFE9A85A)
+    val blue = Color(0xFF6A8BD8)
+    val purple = Color(0xFF9A5A8C)
+    val teal = Color(0xFF4FB8A8)
+    val bordeaux = Color(0xFF7A1424)
+    val goldBrush = Brush.verticalGradient(listOf(Color(0xFFF7DDAA), Color(0xFFD9A863), Color(0xFF9C6A2E)))
+    val goldText = Brush.verticalGradient(listOf(Color(0xFFFBEBC8), Color(0xFFE6BD7E), Color(0xFFB98848)))
+    val rim = Brush.linearGradient(listOf(Color(0x99F2D7A6), Color(0x33FFFFFF), Color(0x66A8743A)))
+    val glassFill = Brush.verticalGradient(listOf(Color(0xF0322B2F), Color(0xF0221D21), Color(0xF0171416)))
     val condensed: androidx.compose.ui.text.font.FontFamily by lazy {
         androidx.compose.ui.text.font.FontFamily(android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL))
     }
@@ -78,11 +80,9 @@ fun SilkBackground(modifier: Modifier = Modifier) {
         val h = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         androidx.compose.foundation.layout.Box(
             Modifier.matchParentSize()
-                .background(Color(0xFF0A0820))
-                .background(Brush.radialGradient(listOf(Color(0x593C2CDC), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.16f, h * 0.72f), radius = w * 0.5f))
-                .background(Brush.radialGradient(listOf(Color(0x38FF5AAA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.86f, h * 0.25f), radius = w * 0.48f))
-                .background(Brush.radialGradient(listOf(Color(0x2E28C8DC), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.52f, h * 1.1f), radius = w * 0.45f))
-                .background(Brush.radialGradient(listOf(Color(0x24FF7A3D), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.05f), radius = w * 0.35f))
+                .background(Brush.verticalGradient(listOf(Color(0xFF1A1619), Color(0xFF110E11), Color(0xFF0C0A0C))))
+                .background(Brush.radialGradient(listOf(Color(0x664A0A18), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.62f), radius = w * 0.55f))
+                .background(Brush.radialGradient(listOf(Color(0x33E9C48A), Color.Transparent), center = androidx.compose.ui.geometry.Offset(w * 0.12f, h * 0.02f), radius = w * 0.3f))
         )
     }
 }
@@ -133,12 +133,12 @@ fun FocusCard(
     val sc by animateFloatAsState(if (focused) focusScale else 1f, label = "focus")
     val bgMod = when {
         background != null -> Modifier.background(background, shape)
-        selected -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFFFF9A4D), Color(0xFFE5543A), Color(0xFFB8243A))), shape)
+        selected -> Modifier.background(Brush.verticalGradient(listOf(Color(0xFF8E2234), Color(0xFF6A1426), Color(0xFF4A0C1A))), shape)
         else -> Modifier.background(C.glassFill, shape)
     }
     val borderMod = when {
-        focused -> Modifier.border(3.dp, Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFFFB062), Color(0xFFFF6FA8), Color(0xFFFFFFFF))), shape)
-        selected -> Modifier.border(2.dp, Color(0xFFFFD0A8), shape)
+        focused -> Modifier.border(3.dp, Brush.linearGradient(listOf(Color(0xFFFFF3D6), Color(0xFFE9C48A), Color(0xFFB8732E), Color(0xFFFFE3B0))), shape)
+        selected -> Modifier.border(2.dp, Color(0xFFE9C48A), shape)
         else -> Modifier.border(1.2.dp, C.rim, shape)
     }
     Box(
@@ -146,7 +146,7 @@ fun FocusCard(
             .graphicsLayer { scaleX = sc; scaleY = sc }
             .clip(shape)
             .then(bgMod)
-            .then(if (focused) Modifier.background(Color(0x26FFB8A0), shape) else Modifier)
+            .then(if (focused) Modifier.background(Brush.verticalGradient(listOf(Color(0x40E9C48A), Color(0x337A1424))), shape) else Modifier)
             .then(borderMod)
             .then(
                 if (onLongClick != null) Modifier.combinedClickable(interactionSource = src, indication = null, onLongClick = onLongClick, onClick = onClick)
@@ -239,7 +239,7 @@ fun HintBar(state: AppState, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().background(Color(0x40140A3C)).padding(horizontal = 32.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        listOf(Color(0xFF8A8AA8), Color(0xFFFFB060), Color(0xFF8A5CFF), Color(0xFF3FC48F)).forEach {
+        listOf(Color(0xFF8A8AA8), Color(0xFFE9C48A), Color(0xFF8A5CFF), Color(0xFF3FC48F)).forEach {
             Box(Modifier.padding(end = 10.dp).size(13.dp).background(it, RoundedCornerShape(50)))
         }
         androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
@@ -253,7 +253,7 @@ fun HintBar(state: AppState, modifier: Modifier = Modifier) {
         }
         item("⌕", Color(0xFF5AD1FF), state.s("search")) { state.go(Screen.SEARCH) }
         item("☆", C.gold, state.s("fav")) { state.home(); state.go(Screen.FAVORITES) }
-        item("▦", Color(0xFFFFB060), state.s("category"), null)
+        item("▦", Color(0xFFE9C48A), state.s("category"), null)
         item("Ⓞ", C.dim, "OK / " + state.s("play"), null)
     }
 }
@@ -262,4 +262,15 @@ fun HintBar(state: AppState, modifier: Modifier = Modifier) {
 @Composable
 fun FancyBackground(modifier: Modifier = Modifier) {
     Box(modifier.background(Color(0x14000000)))
+}
+
+/** Small set of Material icons drawn from their path data (the extended icon pack is not bundled). */
+object CorIcons {
+    private fun icon(name: String, path: String) = androidx.compose.ui.graphics.vector.ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+        .addPath(androidx.compose.ui.graphics.vector.addPathNodes(path), fill = androidx.compose.ui.graphics.SolidColor(Color.Black))
+        .build()
+    val LiveTv by lazy { icon("live", "M21 6h-7.59l3.29-3.29L16 2l-4 4-4-4-.71.71L10.59 6H3c-1.1 0-2 .89-2 2v12c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.11-.9-2-2-2zm0 14H3V8h18v12zM9 10v8l7-4z") }
+    val Movie by lazy { icon("movie", "M18 4l2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4z") }
+    val Tv by lazy { icon("tv", "M21 3H3c-1.1 0-2 .89-2 2v12c0 1.1.9 2 2 2h5v2h8v-2h5c1.1 0 1.99-.9 1.99-2L23 5c0-1.11-.9-2-2-2zm0 14H3V5h18v12z") }
+    val History by lazy { icon("history", "M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z") }
 }

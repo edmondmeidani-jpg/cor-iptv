@@ -291,13 +291,13 @@ fun PlayerScreen(state: AppState) {
         if (typed.isNotEmpty()) {
             Text(
                 typed, color = C.gold, fontSize = 54.sp, fontWeight = FontWeight.Black,
-                modifier = Modifier.align(Alignment.TopEnd).padding(24.dp).background(Color(0xCC0A061E), RoundedCornerShape(18.dp)).padding(horizontal = 22.dp, vertical = 6.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(24.dp).background(Color(0xCC0E0A0C), RoundedCornerShape(18.dp)).padding(horizontal = 22.dp, vertical = 6.dp),
             )
         }
 
         if (ctrl.failed) {
             Column(
-                Modifier.align(Alignment.Center).padding(20.dp).background(Color(0xCC0A061E), RoundedCornerShape(24.dp)).padding(28.dp),
+                Modifier.align(Alignment.Center).padding(20.dp).background(Color(0xCC0E0A0C), RoundedCornerShape(24.dp)).padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -371,7 +371,7 @@ fun PlayerScreen(state: AppState) {
                 if (showEpg && epg.isNotEmpty()) {
                     Column(
                         Modifier.align(Alignment.BottomEnd).padding(end = 30.dp, bottom = if (big) 300.dp else 200.dp).width(if (big) 520.dp else 320.dp)
-                            .glassPanel(22.dp).background(Color(0xB30E1640)).padding(14.dp),
+                            .glassPanel(22.dp).background(Color(0xB3151114)).padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         epg.take(8).forEachIndexed { i, e -> EpgLine(EpgEngine.label(e), i == 0) }
@@ -385,7 +385,7 @@ fun PlayerScreen(state: AppState) {
                         .padding(start = left + (if (big) 40.dp else 12.dp), end = if (big) 40.dp else 12.dp, bottom = if (big) 30.dp else 10.dp)
                         .clip(shape)
                         .background(Brush.horizontalGradient(listOf(Color(0xE62A3270), Color(0xE6302066), Color(0xD9183A52))), shape)
-                        .border(2.dp, Brush.horizontalGradient(listOf(Color(0xCCFFB062), Color(0xFFFFD38A), Color(0x99FFB062))), shape)
+                        .border(2.dp, Brush.horizontalGradient(listOf(Color(0xCCFFB062), Color(0xFFFFD38A), Color(0x99E9C48A))), shape)
                         .padding(if (big) 22.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -414,7 +414,7 @@ fun PlayerScreen(state: AppState) {
                         if (sub.isNotBlank()) Text(sub, color = C.text, fontSize = if (big) 30.sp else 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val frac = if (!isLive && dur > 0) (pos.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else if (isLive) epg.firstOrNull()?.let { EpgEngine.progress(it) }?.takeIf { it >= 0f } ?: 0f else 0f
                         Box(Modifier.fillMaxWidth().height(if (big) 16.dp else 8.dp).clip(RoundedCornerShape(50)).background(Color(0x55101840)).border(1.dp, Color(0x66F2C887), RoundedCornerShape(50))) {
-                            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFF3A7BE0), Color(0xFF5A9BFF), Color(0xFFFFB062), Color(0xFFFF9A4D))), RoundedCornerShape(50)))
+                            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Brush.horizontalGradient(listOf(Color(0xFF3A7BE0), Color(0xFF5A9BFF), Color(0xFFE9C48A), Color(0xFFB8344A))), RoundedCornerShape(50)))
                         }
                         Row(Modifier.fillMaxWidth().padding(top = if (big) 8.dp else 4.dp), horizontalArrangement = Arrangement.spacedBy(if (big) 18.dp else 6.dp)) {
                             val mod = Modifier.weight(1f)
@@ -532,7 +532,7 @@ private fun PlayerOptions(state: AppState, ctrl: StreamController, onExternal: (
     val manualVideo = exo.trackSelectionParameters.overrides.keys.any { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.glassPanel(24.dp).background(Color(0xF00E1640)).padding(20.dp).heightIn(max = 600.dp),
+            Modifier.glassPanel(24.dp).background(Color(0xF0151114)).padding(20.dp).heightIn(max = 600.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Title("⚙ " + state.s("playerOpts"), 22)
@@ -687,7 +687,7 @@ private fun ChannelDrawer(state: AppState, w: androidx.compose.ui.unit.Dp, catW:
     }
     LaunchedEffect(ls.isScrollInProgress) { if (ls.isScrollInProgress) onTouch() }
     val panel = Modifier.fillMaxHeight()
-        .background(Brush.verticalGradient(listOf(Color(0xFF1E2660), Color(0xFF141A44), Color(0xFF12283A))))
+        .background(Brush.verticalGradient(listOf(Color(0xFF1E2660), Color(0xFF1A1418), Color(0xFF12283A))))
         .border(1.5.dp, C.rim, RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp))
     fun pickCat(c: Category) { if (state.isLocked(c)) state.requirePin { viewCat = c.id } else viewCat = c.id; onTouch() }
     @Composable
@@ -706,7 +706,7 @@ private fun ChannelDrawer(state: AppState, w: androidx.compose.ui.unit.Dp, catW:
                             onClick = { pickCat(c) },
                             modifier = Modifier.fillMaxWidth().height(46.dp),
                             shape = RoundedCornerShape(12.dp),
-                            background = if (on) Brush.horizontalGradient(listOf(Color(0xFFB07A3A), Color(0xFF5A4A80))) else Brush.horizontalGradient(listOf(Color(0xFF283068), Color(0xFF1C2252))),
+                            background = if (on) Brush.horizontalGradient(listOf(Color(0xFFB07A3A), Color(0xFF5A3A40))) else Brush.horizontalGradient(listOf(Color(0xFF3A2A2E), Color(0xFF251C20))),
                             focusScale = 1.03f,
                         ) {
                             Box(Modifier.fillMaxSize().padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
@@ -738,7 +738,7 @@ private fun ChannelDrawer(state: AppState, w: androidx.compose.ui.unit.Dp, catW:
                         onClick = { onPick(list, i) },
                         modifier = (if (on || (cur < 0 && i == 0)) Modifier.focusRequester(fr) else Modifier).fillMaxWidth().height(54.dp),
                         shape = RoundedCornerShape(14.dp),
-                        background = if (on) Brush.horizontalGradient(listOf(Color(0xFFB07A3A), Color(0xFF5A4A80))) else Brush.horizontalGradient(listOf(Color(0xFF283068), Color(0xFF1C2252))),
+                        background = if (on) Brush.horizontalGradient(listOf(Color(0xFFB07A3A), Color(0xFF5A3A40))) else Brush.horizontalGradient(listOf(Color(0xFF3A2A2E), Color(0xFF251C20))),
                         selected = on,
                         focusScale = 1.03f,
                     ) {

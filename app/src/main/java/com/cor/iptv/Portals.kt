@@ -82,9 +82,9 @@ fun PortalsScreen(state: AppState) {
                 Text("Device MAC: " + state.store.deviceMac, color = C.text, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
             val types = listOf(
-                Triple(PortalKind.MAC, PIcon.GLOBE, Triple(state.s("macPortal"), state.s("macPortalSub"), listOf(Color(0xFF9DB6FF), Color(0xFF3A52C8), Color(0xFF4F7BFF)))),
-                Triple(PortalKind.XTREAM, PIcon.KEY, Triple(state.s("xtream"), state.s("xtreamSub"), listOf(Color(0xFFF6D29A), Color(0xFF9A6A34), Color(0xFFFF9A4D)))),
-                Triple(PortalKind.M3U, PIcon.DOC, Triple(state.s("m3u"), state.s("m3uSub"), listOf(Color(0xFF9FF5EA), Color(0xFF17958C), Color(0xFF2FD6C8)))),
+                Triple(PortalKind.MAC, PIcon.GLOBE, Triple(state.s("macPortal"), state.s("macPortalSub"), listOf(Color(0xFF9DB6FF), Color(0xFF3A52C8), Color(0xFFC98F4A)))),
+                Triple(PortalKind.XTREAM, PIcon.KEY, Triple(state.s("xtream"), state.s("xtreamSub"), listOf(Color(0xFFF6D29A), Color(0xFF9A6A34), Color(0xFFB8344A)))),
+                Triple(PortalKind.M3U, PIcon.DOC, Triple(state.s("m3u"), state.s("m3uSub"), listOf(Color(0xFFF2D7A6), Color(0xFF17958C), Color(0xFFD9A863)))),
             )
             val cardH = if (wide) (if (state.portals.isEmpty()) 260.dp else 190.dp) else 118.dp
             @Composable
@@ -148,7 +148,7 @@ fun PortalsScreen(state: AppState) {
     }
     deleting?.let { d ->
         Dialog(onDismissRequest = { deleting = null }) {
-            Column(Modifier.glassPanel(24.dp).background(Color(0xE60E1640)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.glassPanel(24.dp).background(Color(0xE6151114)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Title(state.s("confirmDel"), 22)
                 Dim("„" + d.name + "“ · " + state.s("confirmTxt"), 16, lines = 4)
                 RowGap {
@@ -179,8 +179,8 @@ private fun TypeCard(title: String, sub: String, icon: PIcon, light: Color, dark
     ) {
         Box(
             Modifier.fillMaxSize().clip(inner)
-                .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.4f), dark.copy(alpha = 0.5f), Color(0xCC141A40))), inner)
-                .border(if (focused) 4.dp else 2.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFF1D6), tint, Color(0xFFFFB062), tint)), inner),
+                .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.4f), dark.copy(alpha = 0.5f), Color(0xCC1A1518))), inner)
+                .border(if (focused) 4.dp else 2.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFF1D6), tint, Color(0xFFE9C48A), tint)), inner),
         ) {
             Box(Modifier.fillMaxWidth().height(h / 2.4f).background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF))), inner))
             if (wide) {
@@ -231,7 +231,7 @@ private fun SavedPortal(state: AppState, p: Portal, wide: Boolean, onEdit: () ->
         RowGap(8.dp) {
             Pill(state.s("use"), onClick = { state.usePortal(p.id); state.home() }, primary = true)
             Pill("✎ " + state.s("edit"), onClick = onEdit)
-            Pill("🗑 " + state.s("del"), onClick = onDelete, color = Color(0xFFFF8A96))
+            Pill("🗑 " + state.s("del"), onClick = onDelete, color = Color(0xFFE0485A))
         }
     }
 }
@@ -262,7 +262,7 @@ fun PortalEditor(state: AppState, start: Portal, onDismiss: () -> Unit, onSave: 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.widthIn(max = 560.dp).fillMaxWidth(0.94f)
-                .background(Brush.verticalGradient(listOf(Color(0xF22A3270), Color(0xF2141A44))), RoundedCornerShape(26.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xF2342A2E), Color(0xF21A1518))), RoundedCornerShape(26.dp))
                 .border(1.5.dp, C.rim, RoundedCornerShape(26.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(20.dp),
@@ -323,7 +323,7 @@ fun QrDialog(state: AppState, onDismiss: () -> Unit) {
     }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Row(
-            Modifier.widthIn(max = 820.dp).fillMaxWidth(0.94f).background(Brush.verticalGradient(listOf(Color(0xF22A3270), Color(0xF2141A44))), RoundedCornerShape(24.dp)).border(1.5.dp, C.rim, RoundedCornerShape(24.dp)).padding(24.dp),
+            Modifier.widthIn(max = 820.dp).fillMaxWidth(0.94f).background(Brush.verticalGradient(listOf(Color(0xF2342A2E), Color(0xF21A1518))), RoundedCornerShape(24.dp)).border(1.5.dp, C.rim, RoundedCornerShape(24.dp)).padding(24.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

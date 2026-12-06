@@ -135,7 +135,7 @@ fun SettingsScreen(state: AppState) {
                     .joinToString(" · ") { (k, n) -> state.s(n) + " " + (Diag.causes[k] ?: 0) }, wide = true),
                 Tile("Memory Manager", "${MemoryManager.cleans} × · " + "${MemoryManager.lastFreedMb} MB · heap ${MemoryManager.heapPct}%", wide = true),
                 Tile("Channel / EPG Engine", "${ChannelEngine.hits} · ${EpgEngine.size}"),
-                Tile(state.s("crashReports"), Diag.crashCount().toString(), wide = true, valueColor = if (Diag.crashCount() > 0) Color(0xFFFF8A96) else C.green),
+                Tile(state.s("crashReports"), Diag.crashCount().toString(), wide = true, valueColor = if (Diag.crashCount() > 0) Color(0xFFE0485A) else C.green),
                 Tile(state.s("performance"), "RAM ${Diag.appMemoryMb()} MB · ${Diag.plays} " + state.s("plays")),
                 Tile(state.s("exportDiag"), "›", wide = true) { Diag.share(ctxS, Diag.report(ctxS, SmartOptimizer.analyze(ctxS, st))); state.toast = state.s("exportDiag") },
                 Tile(state.s("clearDiag"), "🗑") {
@@ -144,10 +144,10 @@ fun SettingsScreen(state: AppState) {
             )
         }
         else -> listOf(
-            Tile("COR IPTV PREMIUM", state.s("version") + " 2.5.0", wide = true),
+            Tile("COR IPTV PREMIUM", state.s("version") + " 2.6.0", wide = true),
             Tile(state.s("about"), "ⓘ") { info = state.s("about") to state.s("aboutTxt") },
             Tile(state.s("privacy"), "ⓘ", wide = true) { info = state.s("privacy") to state.s("privacyTxt") },
-            Tile(state.s("exit"), "›", valueColor = Color(0xFFFF8A96)) { state.exitAsk = true },
+            Tile(state.s("exit"), "›", valueColor = Color(0xFFE0485A)) { state.exitAsk = true },
         )
     }
     Column(Modifier.fillMaxSize()) {
@@ -186,7 +186,7 @@ fun SettingsScreen(state: AppState) {
     }
     info?.let { (t, txt) ->
         Dialog(onDismissRequest = { info = null }) {
-            Column(Modifier.glassPanel(22.dp).background(Color(0xE60E1640)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.glassPanel(22.dp).background(Color(0xE6151114)).padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Title(t, 22)
                 Text(txt, color = C.text, fontSize = 16.sp)
                 Pill(state.s("ok"), onClick = { info = null }, primary = true)
@@ -218,7 +218,7 @@ fun Keypad(onKey: (String) -> Unit) {
 private fun PinBox(title: String, sub: String, subColor: Color, pin: String, onKey: (String) -> Unit, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.glassPanel(24.dp).background(Color(0xE60E1640)).padding(22.dp),
+            Modifier.glassPanel(24.dp).background(Color(0xE6151114)).padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -284,7 +284,7 @@ fun NewPinDialog(state: AppState, onDone: () -> Unit) {
 fun ExitDialog(state: AppState, onExit: () -> Unit) {
     Dialog(onDismissRequest = { state.exitAsk = false }) {
         Column(
-            Modifier.glassPanel(24.dp).background(Color(0xE60E1640)).padding(24.dp),
+            Modifier.glassPanel(24.dp).background(Color(0xE6151114)).padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -292,7 +292,7 @@ fun ExitDialog(state: AppState, onExit: () -> Unit) {
             GoldTitle("COR IPTV PREMIUM", 22)
             Text(state.s("exitQ"), color = C.text, fontSize = 18.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Pill(state.s("exitYes"), onClick = onExit, color = Color(0xFFFF8A96))
+                Pill(state.s("exitYes"), onClick = onExit, color = Color(0xFFE0485A))
                 Pill(state.s("cancel"), onClick = { state.exitAsk = false }, primary = true)
             }
         }

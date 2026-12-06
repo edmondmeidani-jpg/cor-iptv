@@ -5,7 +5,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-enum class Screen { LANG, HOME, LIVE, MOVIES, SERIES, SERIES_DETAIL, PLAYER, PORTALS, SETTINGS, SEARCH, FAVORITES }
+enum class Screen { LANG, HOME, LIVE, MOVIES, SERIES, SERIES_DETAIL, PLAYER, PORTALS, SETTINGS, SEARCH, FAVORITES, REPLAY }
 
 class AppState(val store: Store) {
     var lang by mutableStateOf(store.lang)
@@ -127,7 +127,16 @@ class AppState(val store: Store) {
         pinAction = action
     }
 
+    var recent by mutableStateOf<List<Item>>(emptyList())
+    fun loadRecent() { recent = store.recent(activePortal?.id ?: -1L) }
+    fun addRecent(it: Item) {
+        if (it.isReplay || it.section == Section.LIVE) return
+        store.addRecent(activePortal?.id ?: -1L, it)
+        loadRecent()
+    }
+
     fun play(list: List<Item>, index: Int) {
+        list.getOrNull(index)?.let { addRecent(it) }
         playSeries = null
         playEpisodes = emptyList()
         playList = list
@@ -136,6 +145,7 @@ class AppState(val store: Store) {
     }
 
     fun playEpisode(series: Item, eps: List<Episode>, index: Int) {
+        addRecent(series)
         playList = emptyList()
         playSeries = series
         playEpisodes = eps

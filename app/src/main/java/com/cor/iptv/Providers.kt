@@ -23,6 +23,10 @@ interface Provider {
     suspend fun epg(item: Item): List<EpgEntry>
     /** How many movies / series / channels the whole list has, fetched cheaply; null when unknown. */
     suspend fun count(section: Section): Int? = null
+    /** Programmes of one day (local time, [dayStart, dayEnd) in ms) for replay; archive=true when it can be watched again. */
+    suspend fun archiveEpg(item: Item, dayStart: Long, dayEnd: Long): List<EpgEntry> = emptyList()
+    /** Addresses to watch a past programme again. */
+    suspend fun archiveUrls(item: Item, e: EpgEntry): List<String> = emptyList()
     /** HTTP headers the stream server expects from the player. */
     fun playHeaders(): Map<String, String> = mapOf("User-Agent" to Net.PLAYER_UA)
 }
@@ -92,6 +96,8 @@ class XtreamProvider(private val p: Portal) : Provider {
 
     /** Streaming host announced by the panel (often different from the API host behind Cloudflare). */
     private var serverBases: List<String>? = null
+    /** time zone of the panel: replay addresses use the server's local time */
+    @Volatile private var serverTz: String? = null
 
     override suspend fun account(): AccountInfo {
         val o = JSONObject(Net.get(api()))
@@ -105,6 +111,7 @@ class XtreamProvider(private val p: Portal) : Provider {
 
     private fun readServer(o: JSONObject) {
         val si = o.optJSONObject("server_info") ?: run { serverBases = emptyList(); return }
+        si.optString("timezone").takeIf { it.isNotBlank() }?.let { serverTz = it }
         val host = si.optString("url").trim().removePrefix("http://").removePrefix("https://").trimEnd('/')
         val out = ArrayList<String>()
         if (host.isNotBlank()) {
@@ -183,6 +190,7 @@ class XtreamProvider(private val p: Portal) : Provider {
                     id = it.optString("stream_id"), name = it.optString("name"), section = section,
                     categoryId = it.optString("category_id"), logo = it.optString("stream_icon"),
                     number = it.optInt("num", 0), epgId = it.optString("epg_channel_id"),
+                    archive = if (it.optInt("tv_archive", 0) == 1) it.optInt("tv_archive_duration", 7).coerceIn(1, 30) else 0,
                 )
             })
             Section.MOVIES -> safeArray(Net.get(api("get_vod_streams", cat))).objects().map {
@@ -262,6 +270,35 @@ class XtreamProvider(private val p: Portal) : Provider {
             val start = if (s > 0) epgClock(s) else it.optString("start").let { x -> if (x.length >= 16) x.substring(11, 16) else x }
             EpgEntry(start, title, epgClock(e), s * 1000, e * 1000)
         }
+    }
+
+    override suspend fun archiveEpg(item: Item, dayStart: Long, dayEnd: Long): List<EpgEntry> {
+        val o = JSONObject(Net.get(api("get_simple_data_table", "&stream_id=" + item.id)))
+        val now = System.currentTimeMillis()
+        return o.optJSONArray("epg_listings").objects().mapNotNull {
+            val s = (it.optString("start_timestamp").toLongOrNull() ?: 0L) * 1000
+            val e = (it.optString("stop_timestamp").toLongOrNull() ?: 0L) * 1000
+            if (s < dayStart || s >= dayEnd) return@mapNotNull null
+            val t = it.optString("title")
+            val title = runCatching { String(Base64.decode(t, Base64.DEFAULT)) }.getOrDefault(t)
+            val arch = e in 1 until now && (it.optInt("has_archive", 0) == 1 || item.archive > 0)
+            EpgEntry(epgClock(s / 1000), title, epgClock(e / 1000), s, e, it.optString("id"), arch)
+        }.distinctBy { it.startMs }.sortedBy { it.startMs }
+    }
+
+    override suspend fun archiveUrls(item: Item, e: EpgEntry): List<String> {
+        if (serverTz == null) runCatching { readServer(JSONObject(Net.get(api()))) }
+        val tz = runCatching { java.util.TimeZone.getTimeZone(serverTz ?: "UTC") }.getOrDefault(java.util.TimeZone.getDefault())
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd:HH-mm", Locale.US).apply { timeZone = tz }
+        val start = fmt.format(java.util.Date(e.startMs))
+        val dur = (((e.endMs - e.startMs) / 60_000L) + 1).coerceIn(1, 600)
+        val u = Providers.enc(p.user); val pw = Providers.enc(p.pass)
+        val out = ArrayList<String>()
+        (listOf(base) + (serverBases ?: emptyList())).distinct().forEach { b ->
+            out += "$b/timeshift/$u/$pw/$dur/$start/${item.id}.ts"
+        }
+        out += "$base/streaming/timeshift.php?username=$u&password=$pw&stream=${item.id}&start=$start&duration=$dur"
+        return out
     }
 }
 
@@ -364,6 +401,8 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
                             id = it.optString("id"), name = it.optString("name"), section = section,
                             categoryId = it.optString("tv_genre_id"), logo = it.optString("logo"),
                             number = it.optInt("number", 0), cmd = it.optString("cmd"),
+                            archive = if (it.optString("tv_archive") == "1" || it.optInt("tv_archive", 0) == 1)
+                                it.optInt("tv_archive_duration", 168).let { d -> if (d > 30) d / 24 else d }.coerceIn(1, 30) else 0,
                         )
                     })
                 }.also { liveAll = it }
@@ -450,6 +489,33 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
             EpgEntry(t, it.optString("name"), end, s * 1000, e * 1000)
         }
     }
+
+    override suspend fun archiveEpg(item: Item, dayStart: Long, dayEnd: Long): List<EpgEntry> {
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(dayStart + 12 * 3_600_000L))
+        val now = System.currentTimeMillis()
+        val out = ArrayList<EpgEntry>()
+        var page = 1
+        while (page <= 12) {
+            val js = call("type=itv&action=get_simple_data_table&ch_id=" + Providers.enc(item.id) + "&date=" + date + "&p=" + page).optJSONObject("js") ?: break
+            val data = js.optJSONArray("data").objects()
+            data.forEach {
+                val s = it.optLong("start_timestamp", 0L) * 1000
+                val e = it.optLong("stop_timestamp", 0L) * 1000
+                if (s in dayStart until dayEnd) {
+                    val arch = e in 1 until now && (it.optInt("mark_archive", 0) == 1 || item.archive > 0)
+                    out += EpgEntry(epgClock(s / 1000), it.optString("name"), epgClock(e / 1000), s, e, it.optString("id"), arch)
+                }
+            }
+            val total = js.optInt("total_items", 0)
+            val per = js.optInt("max_page_items", 10).coerceAtLeast(1)
+            if (data.isEmpty() || page * per >= total) break
+            page++
+        }
+        return out.distinctBy { it.startMs }.sortedBy { it.startMs }
+    }
+
+    override suspend fun archiveUrls(item: Item, e: EpgEntry): List<String> =
+        if (e.id.isBlank()) emptyList() else listOf(link("tv_archive", "auto /media/" + e.id + ".mpg"))
 }
 
 /* ---------------------------------------------------------------- M3U playlist */

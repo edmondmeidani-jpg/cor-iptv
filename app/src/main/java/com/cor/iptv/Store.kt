@@ -31,6 +31,26 @@ class Store(context: Context) {
         get() = p.getStringSet("favs", emptySet())?.toSet() ?: emptySet()
         set(v) = p.edit().putStringSet("favs", v).apply()
 
+    /** Last films / series watched on a portal (newest first), for "Continue Watching". */
+    fun recent(pid: Long): List<Item> = runCatching {
+        val a = org.json.JSONArray(p.getString("recent_$pid", "[]"))
+        (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            Item(id = o.optString("id"), name = o.optString("name"), section = Section.valueOf(o.optString("sec", "MOVIES")),
+                categoryId = o.optString("cat"), logo = o.optString("logo"), extension = o.optString("ext"), cmd = o.optString("cmd"), year = o.optString("year"))
+        }
+    }.getOrDefault(emptyList())
+
+    fun addRecent(pid: Long, it: Item) {
+        val list = (listOf(it) + recent(pid).filter { x -> x.key != it.key }).take(12)
+        val a = org.json.JSONArray()
+        list.forEach { x ->
+            a.put(org.json.JSONObject().put("id", x.id).put("name", x.name).put("sec", x.section.name).put("cat", x.categoryId)
+                .put("logo", x.logo).put("ext", x.extension).put("cmd", x.cmd).put("year", x.year))
+        }
+        p.edit().putString("recent_$pid", a.toString()).apply()
+    }
+
     /** Stable device MAC used for MAG/Stalker portals (format 00:1A:79:XX:XX:XX). */
     val deviceMac: String
         get() {

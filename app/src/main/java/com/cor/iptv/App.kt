@@ -1,5 +1,6 @@
 package com.cor.iptv
 
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -76,7 +77,7 @@ fun CorApp(store: Store, onExit: () -> Unit) {
 private fun CorAppContent(store: Store, onExit: () -> Unit) {
     val state = remember { AppState(store).also { MemoryManager.state = it } }
     LaunchedEffect(Unit) { Diag.firstScreen() }
-    MaterialTheme(colorScheme = darkColorScheme(primary = C.gold, background = Color(0xFF0E1640), surface = Color(0xFF1A1248)), typography = premiumTypography()) {
+    MaterialTheme(colorScheme = darkColorScheme(primary = C.gold, background = Color(0xFF110E11), surface = Color(0xFF1E1A1D)), typography = premiumTypography()) {
         Box(Modifier.fillMaxSize().background(C.bg)) {
             SilkBackground(Modifier.fillMaxSize())
             BackHandler(enabled = true) {
@@ -100,13 +101,14 @@ private fun CorAppContent(store: Store, onExit: () -> Unit) {
                 Screen.SETTINGS -> SettingsScreen(state)
                 Screen.SEARCH -> SearchScreen(state)
                 Screen.FAVORITES -> FavoritesScreen(state)
+                Screen.REPLAY -> ReplayScreen(state)
             }
             state.pinAction?.let { PinDialog(state) }
             if (state.exitAsk) ExitDialog(state, onExit)
             state.toast?.let { msg ->
                 LaunchedEffect(msg) { delay(2500); state.toast = null }
                 Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.BottomCenter) {
-                    Box(Modifier.glassPanel(16.dp).background(Color(0xCC0E1640)).padding(horizontal = 20.dp, vertical = 12.dp)) {
+                    Box(Modifier.glassPanel(16.dp).background(Color(0xE6150F12)).padding(horizontal = 20.dp, vertical = 12.dp)) {
                         Text(msg, color = C.text, fontSize = 16.sp)
                     }
                 }
@@ -154,7 +156,7 @@ private fun NavBar(state: AppState, modifier: Modifier = Modifier) {
                 Modifier
                     .background(
                         when {
-                            on -> Brush.verticalGradient(listOf(Color(0xFF6A4A2A), Color(0xFF3A2A40)))
+                            on -> Brush.verticalGradient(listOf(Color(0xFF7A1424), Color(0xFF4A0C1A)))
                             focused -> Brush.verticalGradient(listOf(Color(0x55FFFFFF), Color(0x22FFFFFF)))
                             else -> Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
                         },
@@ -174,11 +176,7 @@ private fun NavBar(state: AppState, modifier: Modifier = Modifier) {
 
 @Composable
 fun BrandLogo(size: androidx.compose.ui.unit.Dp) {
-    Image(
-        painterResource(R.drawable.logo), null,
-        Modifier.size(size).clip(RoundedCornerShape(size * 0.22f)).border(1.5.dp, C.rim, RoundedCornerShape(size * 0.22f)),
-        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-    )
+    Image(painterResource(R.drawable.logo), null, Modifier.size(size), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
 }
 
 @Composable
@@ -212,8 +210,8 @@ fun Header(state: AppState, title: String? = null, showBack: Boolean = false) {
         val narrow = maxWidth < 900.dp
         val barShape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
         val bar = Modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color(0x994A3C9A), Color(0x66261E66), Color(0x55140F40))), barShape)
-            .border(1.dp, Brush.horizontalGradient(listOf(Color(0x33FFB062), Color(0xCCFFB062), Color(0x33FFB062))), barShape)
+            .background(Brush.verticalGradient(listOf(Color(0xCC1C181B), Color(0x99151215), Color(0x330F0C0E))), barShape)
+            .border(1.dp, Brush.horizontalGradient(listOf(Color(0x00E9C48A), Color(0x99E0485A), Color(0xCCE9C48A), Color(0x00E9C48A))), barShape)
         if (!narrow) {
             Box(Modifier.fillMaxWidth()) {
                 Row(bar.padding(horizontal = 28.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -221,7 +219,7 @@ fun Header(state: AppState, title: String? = null, showBack: Boolean = false) {
                         Pill("‹", onClick = { state.back() })
                         Spacer(Modifier.width(14.dp))
                     }
-                    BrandLogo(54.dp)
+                    BrandLogo(72.dp)
                     Spacer(Modifier.width(16.dp))
                     GoldTitle("COR IPTV PREMIUM", 24)
                     if (title != null) {
@@ -372,51 +370,111 @@ fun HomeScreen(state: AppState) {
     LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
     fun count(sec: Section, word: String): String = (state.items[sec.name + "|" + ALL]?.size ?: state.counts[sec])?.let { "%,d".format(it).replace(',', ' ').replace('\u00a0', ' ') + " " + word } ?: ""
     if (state.activePortal == null) { PortalsScreen(state); return }
-    BoxWithConstraints(Modifier.fillMaxSize()
-        .background(Color(0xFF0A0820))
-        .background(Brush.radialGradient(listOf(Color(0x593C2CDC), Color.Transparent), center = androidx.compose.ui.geometry.Offset(300f, 700f), radius = 900f))
-        .background(Brush.radialGradient(listOf(Color(0x38FF5AAA), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1700f, 300f), radius = 900f))
-        .background(Brush.radialGradient(listOf(Color(0x2E28C8DC), Color.Transparent), center = androidx.compose.ui.geometry.Offset(1000f, 1200f), radius = 800f))) {
+    LaunchedEffect(state.activeId) { state.loadRecent() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 700.dp
-        val menu = menuCards(state) { sec, word -> count(sec, word) }
+        val tiles = listOf(
+            HomeTile(state.s("live").uppercase(), state.s("liveSub"), CorIcons.LiveTv, count(Section.LIVE, state.s("channels"))) { state.go(Screen.LIVE) },
+            HomeTile(state.s("movies").uppercase(), state.s("moviesSub"), CorIcons.Movie, count(Section.MOVIES, "")) { state.go(Screen.MOVIES) },
+            HomeTile(state.s("series").uppercase(), state.s("seriesSub"), CorIcons.Tv, count(Section.SERIES, "")) { state.go(Screen.SERIES) },
+            HomeTile(state.s("replay").uppercase(), state.s("replaySub"), CorIcons.History, "") { state.go(Screen.REPLAY) },
+        )
+        // Continue Watching: what was watched last; until then, the first films of the list
+        val cont: List<Item> = state.recent.ifEmpty {
+            state.items.entries.firstOrNull { it.key.startsWith(Section.MOVIES.name + "|") && it.value.isNotEmpty() }?.value?.take(8).orEmpty()
+        }
+        fun open(it: Item) { if (it.section == Section.SERIES) { state.currentSeries = it; state.go(Screen.SERIES_DETAIL) } else state.play(listOf(it), 0) }
+        val pills = listOf<Pair<String, () -> Unit>>(
+            state.s("portals") to { state.go(Screen.PORTALS) },
+            state.s("favorites") to { state.go(Screen.FAVORITES) },
+            state.s("settings") to { state.go(Screen.SETTINGS) },
+            state.s("refreshList") to { state.reload(); state.toast = state.s("refresh") },
+            state.s("exit") to { state.exitAsk = true },
+        )
         Column(Modifier.fillMaxSize()) {
             Header(state)
             if (wide) {
-                Spacer(Modifier.height(36.dp))
-                Carousel3D(menu, start = 2, focus = fr, modifier = Modifier.weight(1f).fillMaxWidth())
-                Text("◀ ▶  ·  OK", color = Color(0xFFB9AFCF), fontSize = 17.sp, letterSpacing = 2.sp,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp))
-                val exp = state.account?.expires.orEmpty()
-                val kind = when (state.activePortal?.kind) { PortalKind.MAC -> "MAC Portal"; PortalKind.XTREAM -> "Xtream Codes"; PortalKind.M3U -> "M3U Playlist"; null -> "" }
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), horizontalArrangement = Arrangement.Center) {
-                    Text(state.s("exp") + ": ", color = C.text, fontSize = 17.sp, fontFamily = C.condensed)
-                    Text(exp.ifBlank { "—" }, color = C.gold, fontSize = 17.sp, fontFamily = C.condensed)
-                    Text("  ·  Portal: ", color = C.text, fontSize = 17.sp, fontFamily = C.condensed)
-                    Text(kind, color = C.gold, fontSize = 17.sp, fontFamily = C.condensed)
+                Spacer(Modifier.weight(0.35f))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 56.dp).height(maxHeight * 0.40f), horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
+                    tiles.forEachIndexed { i, t -> HomeTileView(t, Modifier.weight(if (i == 0) 1.25f else 1f).fillMaxHeight(if (i == 0) 1f else 0.9f), big = i == 0, focus = if (i == 0) fr else null) }
                 }
-            } else {
-                Spacer(Modifier.height(20.dp))
-                Carousel3D(menu, start = 2, focus = fr, modifier = Modifier.weight(1f).fillMaxWidth())
-                Text("◀  " + state.s("swipeHint") + "  ▶", color = Color(0xFFB9AFCF), fontSize = 14.sp,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 4.dp))
-            }
-            val pills = listOf<Pair<String, () -> Unit>>(
-                state.s("switchP") to { state.go(Screen.PORTALS) },
-                state.s("refreshList") to { state.reload(); state.toast = state.s("refresh") },
-                state.s("settings") to { state.go(Screen.SETTINGS) },
-                state.s("exit") to { state.exitAsk = true },
-            )
-            if (wide) {
-                Row(Modifier.fillMaxWidth().padding(start = 320.dp, end = 320.dp, bottom = 40.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Spacer(Modifier.weight(0.25f))
+                if (cont.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (state.recent.isNotEmpty()) state.s("continueW") else state.s("movies"), color = C.gold, fontSize = 22.sp, modifier = Modifier.width(230.dp))
+                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.weight(1f)) {
+                            items(cont.size) { i -> ContinueCard(cont[i], Modifier.width(240.dp).height(118.dp)) { open(cont[i]) } }
+                        }
+                    }
+                }
+                Spacer(Modifier.weight(0.25f))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 56.dp).padding(bottom = 26.dp).glassPanel(40.dp).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                     pills.forEach { (t, f) -> GlossPill(t, f, Modifier.weight(1f), big = false, tv = true) }
                 }
             } else {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f).then(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HomeTileView(tiles[0], Modifier.fillMaxWidth().height(170.dp), big = true, focus = fr)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        tiles.drop(1).forEach { HomeTileView(it, Modifier.weight(1f).height(140.dp), big = false, focus = null, small = true) }
+                    }
+                    if (cont.isNotEmpty()) {
+                        Text(if (state.recent.isNotEmpty()) state.s("continueW") else state.s("movies"), color = C.gold, fontSize = 18.sp)
+                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(cont.size) { i -> ContinueCard(cont[i], Modifier.width(170.dp).height(96.dp)) { open(cont[i]) } }
+                        }
+                    }
                     pills.chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { (t, f) -> GlossPill(t, f, Modifier.weight(1f)) } }
                     }
                 }
             }
+        }
+    }
+}
+
+class HomeTile(val title: String, val sub: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val count: String, val go: () -> Unit)
+
+/** A glossy dark tile with a champagne-gold rim; the focused one glows gold over a bordeaux light. */
+@Composable
+fun HomeTileView(t: HomeTile, modifier: Modifier, big: Boolean, focus: FocusRequester?, small: Boolean = false) {
+    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val focused by src.collectIsFocusedAsState()
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.05f else 1f, label = "tile")
+    val shape = RoundedCornerShape(if (small) 18.dp else 28.dp)
+    Box(
+        modifier
+            .graphicsLayer { scaleX = sc; scaleY = sc }
+            .then(if (focused) Modifier.background(Brush.radialGradient(listOf(Color(0x997A1424), Color.Transparent)), shape) else Modifier)
+            .padding(if (focused) 0.dp else 2.dp)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF3A3236), Color(0xFF231E21), Color(0xFF171316))), shape)
+            .then(if (focused) Modifier.background(Brush.verticalGradient(listOf(Color(0x33E9C48A), Color(0x557A1424))), shape) else Modifier)
+            .border(if (focused) 4.dp else 1.5.dp, if (focused) Brush.linearGradient(listOf(Color(0xFFFFF0CF), Color(0xFFE9C48A), Color(0xFFB0702C))) else C.rim, shape)
+            .then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+            .clickable(interactionSource = src, indication = null) { t.go() },
+        contentAlignment = Alignment.Center,
+    ) {
+        // glass sheen
+        Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color(0x22FFFFFF), Color.Transparent, Color.Transparent, Color(0x10FFFFFF)))))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(10.dp)) {
+            androidx.compose.material3.Icon(t.icon, null, tint = if (focused) Color(0xFFF7DDAA) else C.gold,
+                modifier = Modifier.size(if (small) 40.dp else if (big) 96.dp else 78.dp))
+            Spacer(Modifier.height(if (small) 6.dp else 14.dp))
+            GoldTitle(t.title, if (small) 18 else if (big) 52 else 42, serif = false, weight = FontWeight.Bold, align = androidx.compose.ui.text.style.TextAlign.Center)
+            if (!small) Text(t.sub, color = C.text, fontSize = if (big) 24.sp else 20.sp, maxLines = 1)
+            if (t.count.isNotBlank() && !small) Text(t.count, color = C.dim, fontSize = 16.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun ContinueCard(it: Item, modifier: Modifier, onClick: () -> Unit) {
+    FocusCard(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(16.dp), focusScale = 1.06f) {
+        Box(Modifier.fillMaxSize()) {
+            if (it.logo.isNotBlank()) coil.compose.AsyncImage(it.logo, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000)))))
+            Text(it.name, color = C.text, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 8.dp))
         }
     }
 }
@@ -436,7 +494,7 @@ private fun GlassTileFrame(modifier: Modifier, radius: androidx.compose.ui.unit.
                 if (focused) Brush.verticalGradient(listOf(Color(0xF05A5CB8), Color(0xF0322A86), Color(0xF01C1650)))
                 else Brush.verticalGradient(listOf(Color(0x8C4A4E9A), Color(0x8C2A2666), Color(0xA6141036))), shape)
             .border(if (focused) 2.5.dp else 1.2.dp,
-                if (focused) Brush.linearGradient(listOf(Color(0xFFFFE2B0), Color(0xFFFFF6E4), Color(0xFF8FEAFF), Color(0xFFC9F7FF)))
+                if (focused) Brush.linearGradient(listOf(Color(0xFFFFE2B0), Color(0xFFFFF6E4), Color(0xFFF2D7A6), Color(0xFFC9F7FF)))
                 else Brush.verticalGradient(listOf(Color(0x99FFFFFF), Color(0x55E9C48A), Color(0x99B08A4A))), shape)
             .clickable(interactionSource = src, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -446,7 +504,7 @@ private fun GlassTileFrame(modifier: Modifier, radius: androidx.compose.ui.unit.
         Box(Modifier.fillMaxWidth(0.86f).height(1.5.dp).align(Alignment.TopCenter).padding(top = 0.dp)
             .background(Brush.horizontalGradient(listOf(Color(0x00FFFFFF), Color(0xCCFFFFFF), Color(0x00FFFFFF)))))
         Box(Modifier.fillMaxWidth(0.6f).height(1.5.dp).align(Alignment.BottomCenter)
-            .background(Brush.horizontalGradient(listOf(Color(0x00FFB062), if (focused) Color(0xFF8FEAFF) else Color(0x99FFB062), Color(0x00FFB062)))))
+            .background(Brush.horizontalGradient(listOf(Color(0x00E9C48A), if (focused) Color(0xFFF2D7A6) else Color(0x99E9C48A), Color(0x00E9C48A)))))
         content(focused)
     }
 }
@@ -500,7 +558,7 @@ fun GlossPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().height(if (big) 26.dp else 20.dp).background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF))), RoundedCornerShape(50)))
             Box(Modifier.fillMaxWidth(0.7f).height(2.dp).align(Alignment.BottomCenter).padding(bottom = 0.dp)
-                .background(Brush.horizontalGradient(listOf(Color(0x00FFB062), Color(0xFFFFB062), Color(0x00FFB062)))))
+                .background(Brush.horizontalGradient(listOf(Color(0x00E9C48A), Color(0xFFE9C48A), Color(0x00E9C48A)))))
             Text(text, color = C.text, fontSize = if (tv) 21.sp else if (big) 28.sp else 16.sp, fontWeight = if (tv) FontWeight.Normal else FontWeight.Medium, fontFamily = if (tv) C.condensed else null, maxLines = 1, softWrap = false,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = if (big) 12.dp else 2.dp),
@@ -536,9 +594,9 @@ private fun PremiumCardBody(c: CardDef, modifier: Modifier, tall: Boolean) {
         Box(
             Modifier.fillMaxSize()
                 .clip(inner)
-                .background(Brush.verticalGradient(listOf(c.tint.copy(alpha = 0.42f), c.dark.copy(alpha = 0.55f), Color(0xCC141A40))), inner)
+                .background(Brush.verticalGradient(listOf(c.tint.copy(alpha = 0.42f), c.dark.copy(alpha = 0.55f), Color(0xCC1A1518))), inner)
                 .border(if (focused) 4.dp else 2.5.dp,
-                    Brush.verticalGradient(listOf(Color(0xFFFFF1D6), c.tint, Color(0xFFFFB062), c.tint)), inner),
+                    Brush.verticalGradient(listOf(Color(0xFFFFF1D6), c.tint, Color(0xFFE9C48A), c.tint)), inner),
         ) {
             // glass highlight
             Box(Modifier.fillMaxWidth().height(if (tall) 150.dp else 70.dp).background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF))), inner))
