@@ -39,7 +39,7 @@ class NoIcyFactory(private val inner: DataSource.Factory) : DataSource.Factory {
 
 data class StreamTry(val url: String, val mime: String?, val headers: Map<String, String>, val okhttp: Boolean, val urlIndex: Int = 0) {
     /** Describes "how" the stream was opened, without the channel itself. */
-    val recipe: String get() = urlIndex.toString() + "|" + (mime ?: "") + "|" + (headers["User-Agent"] ?: "") + "|" + okhttp
+    val recipe: String get() = urlIndex.toString() + "|" + (mime ?: "") + "|" + (headers["User-Agent"] ?: "") + "|" + okhttp + (if (headers.containsKey("Referer")) "|r" else "")
 }
 
 /** Remembers, per portal, which way of opening streams worked last, so the next channel starts at once. */
@@ -358,7 +358,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                 } else if (!readyOnce && !hasNetwork()) {
                     bufferingSince = now
                     recover(Cause.INTERNET, "no internet")
-                } else if (!readyOnce && stuck > 15_000) {
+                } else if (!readyOnce && stuck > (if (refresher != null) 10_000 else 15_000)) {
                     // never started: try the next way of opening it
                     bufferingSince = now
                     startFresh(attempt + 1)
@@ -619,15 +619,31 @@ class StreamController(ctx: Context, private val store: Store? = null) {
             }
         }) else null
         val list = ArrayList<StreamTry>()
+        if (isMac) {
+            // MAC portal: open the stream like a MAG box / StbEmu does. The stream server only gets the box
+            // User-Agent and the mac cookie; the portal-only headers (Referer, X-User-Agent) make some servers
+            // refuse or never answer. Every try asks the portal for a new one-time link (startFresh).
+            val hMin = h.filterKeys { it == "User-Agent" || it == "Cookie" }
+            val hUa = h.filterKeys { it == "User-Agent" }
+            urls.forEachIndexed { i, u ->
+                val noExt = !Regex("\\.[a-zA-Z0-9]{2,4}(\\?|$)").containsMatchIn(u.substringAfterLast('/'))
+                if (u.substringBefore('?').endsWith(".mpd", true)) list += StreamTry(u, MimeTypes.APPLICATION_MPD, hMin, okhttp = false, urlIndex = i)
+                list += StreamTry(u, null, hMin, okhttp = false, urlIndex = i)
+                if (u.contains(".m3u8") || noExt) list += StreamTry(u, MimeTypes.APPLICATION_M3U8, hMin, okhttp = false, urlIndex = i)
+                list += StreamTry(u, null, hUa, okhttp = true, urlIndex = i)
+                list += StreamTry(u, null, h, okhttp = false, urlIndex = i)
+            }
+        } else {
         // DASH (.mpd) addresses: tell the player it is DASH from the start
         urls.forEachIndexed { i, u -> if (u.substringBefore('?').endsWith(".mpd", true)) list += StreamTry(u, MimeTypes.APPLICATION_MPD, h, okhttp = false, urlIndex = i) }
         urls.forEachIndexed { i, u -> list += StreamTry(u, null, h, okhttp = false, urlIndex = i) }
-        if (!isMac) urls.forEachIndexed { i, u -> Net.ALT_PLAYER_UAS.forEach { ua -> list += StreamTry(u, null, mapOf("User-Agent" to ua), okhttp = false, urlIndex = i) } }
+        urls.forEachIndexed { i, u -> Net.ALT_PLAYER_UAS.forEach { ua -> list += StreamTry(u, null, mapOf("User-Agent" to ua), okhttp = false, urlIndex = i) } }
         urls.forEachIndexed { i, u ->
             if (u.contains(".m3u8") || !Regex("\\.[a-zA-Z0-9]{2,4}(\\?|$)").containsMatchIn(u.substringAfterLast('/')))
                 list += StreamTry(u, MimeTypes.APPLICATION_M3U8, h, okhttp = false, urlIndex = i)
         }
         urls.forEachIndexed { i, u -> list += StreamTry(u, null, h, okhttp = true, urlIndex = i) }
+        }
         val portalId = state.activePortal?.id ?: -1L
         curPortal = portalId
         // learned from earlier channels of this portal: start straight in keyframe mode (no 3-6 s black wait)

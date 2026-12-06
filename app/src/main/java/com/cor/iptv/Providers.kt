@@ -357,9 +357,10 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
         if (endpoint != null && token.isNotEmpty()) return
         authMutex.withLock {
             if (endpoint != null && token.isNotEmpty()) return
-            // the address that answered last time first: no waiting on addresses that never answer
-            val known = Providers.kv?.getString("ep_" + root, null)
-            val order = (listOfNotNull(known) + endpoints).distinct()
+            // Always the portal addresses in their fixed order (like before 2.6.3). A remembered address could be a
+            // secondary one that answers the login but gives links the stream server does not accept.
+            Providers.kv?.edit()?.remove("ep_" + root)?.apply()
+            val order = endpoints
             var lastError: Exception? = null
             for (e in order) {
                 try {
@@ -378,7 +379,6 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
                     } catch (ex: Exception) {
                         if (ex is kotlinx.coroutines.CancellationException) throw ex
                     }
-                    if (e != known) Providers.kv?.edit()?.putString("ep_" + root, e)?.apply()
                     return
                 } catch (ex: Exception) {
                     if (ex is kotlinx.coroutines.CancellationException) throw ex
