@@ -547,22 +547,21 @@ private fun SmallTile(title: String, icon: PIcon?, modifier: Modifier, onClick: 
 /** The glossy navy pill with gold edges used under the cards. */
 @Composable
 fun GlossPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, big: Boolean = false, gold: Boolean = false, tv: Boolean = false) {
+    // clean button: soft dark-glass fill, no frame; gold frame only when the remote is on it
     FocusCard(
         onClick = onClick,
-        modifier = modifier.height(if (tv) 54.dp else if (big) 66.dp else 50.dp),
+        modifier = modifier.height(if (tv) 54.dp else if (big) 62.dp else 48.dp),
         shape = RoundedCornerShape(50),
-        background = if (gold) Brush.verticalGradient(listOf(Color(0xFFE7B872), Color(0xFFB07A3A), Color(0xFF8A5A28)))
-        else Brush.verticalGradient(listOf(Color(0xFF3E3539), Color(0xFF251F23), Color(0xFF181417))),
+        background = if (gold) Brush.verticalGradient(listOf(Color(0xFFF7DDAA), Color(0xFFD9A863), Color(0xFF9C6A2E)))
+        else Brush.verticalGradient(listOf(Color(0xFF3C3438), Color(0xFF262023), Color(0xFF1B1719))),
         focusScale = 1.05f,
+        rim = false,
     ) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().height(if (big) 26.dp else 20.dp).background(Brush.verticalGradient(listOf(Color(0x40FFFFFF), Color(0x00FFFFFF))), RoundedCornerShape(50)))
-            Box(Modifier.fillMaxWidth(0.7f).height(2.dp).align(Alignment.BottomCenter).padding(bottom = 0.dp)
-                .background(Brush.horizontalGradient(listOf(Color(0x00E9C48A), Color(0xFFE9C48A), Color(0x00E9C48A)))))
-            Text(text, color = C.text, fontSize = if (tv) 21.sp else if (big) 28.sp else 16.sp, fontWeight = if (tv) FontWeight.Normal else FontWeight.Medium, fontFamily = if (tv) C.condensed else null, maxLines = 1, softWrap = false,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
-                modifier = Modifier.align(Alignment.Center).padding(horizontal = if (big) 12.dp else 2.dp),
-                style = androidx.compose.ui.text.TextStyle(shadow = androidx.compose.ui.graphics.Shadow(Color(0x99000000), androidx.compose.ui.geometry.Offset(0f, 2f), 4f)))
+            Box(Modifier.fillMaxWidth().height(if (big) 22.dp else 16.dp).background(Brush.verticalGradient(listOf(Color(0x22FFFFFF), Color(0x00FFFFFF))), RoundedCornerShape(50)))
+            Text(text, color = if (gold) Color(0xFF1A1206) else C.text, fontSize = if (tv) 21.sp else if (big) 26.sp else 16.sp, fontWeight = FontWeight.Normal, fontFamily = C.condensed, maxLines = 1, softWrap = false,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Clip, letterSpacing = 0.3.sp,
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = if (big) 12.dp else 4.dp))
         }
     }
 }

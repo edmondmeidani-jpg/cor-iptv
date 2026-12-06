@@ -126,6 +126,8 @@ fun FocusCard(
     background: Brush? = null,
     selected: Boolean = false,
     focusScale: Float = 1.04f,
+    /** false = no thin frame around the card (buttons); the gold frame still shows when it has the focus */
+    rim: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val src = remember { MutableInteractionSource() }
@@ -139,6 +141,7 @@ fun FocusCard(
     val borderMod = when {
         focused -> Modifier.border(3.dp, Brush.linearGradient(listOf(Color(0xFFFFF3D6), Color(0xFFE9C48A), Color(0xFFB8732E), Color(0xFFFFE3B0))), shape)
         selected -> Modifier.border(2.dp, Color(0xFFE9C48A), shape)
+        !rim -> Modifier
         else -> Modifier.border(1.2.dp, C.rim, shape)
     }
     Box(
@@ -161,13 +164,14 @@ fun Pill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, prima
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(50),
-        background = if (primary) C.goldBrush else null,
+        background = if (primary) C.goldBrush else Brush.verticalGradient(listOf(Color(0xFF3A3236), Color(0xFF221D20))),
         focusScale = 1.06f,
+        rim = false,
     ) {
         Text(
             text,
-            color = if (primary) C.white else color,
-            fontWeight = FontWeight.Bold,
+            color = if (primary) Color(0xFF1A1206) else color,
+            fontWeight = FontWeight.Medium,
             fontSize = 17.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
