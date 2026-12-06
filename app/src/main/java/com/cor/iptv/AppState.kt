@@ -9,6 +9,8 @@ enum class Screen { LANG, HOME, LIVE, MOVIES, SERIES, SERIES_DETAIL, PLAYER, POR
 
 class AppState(val store: Store) {
     init { Providers.kv = store.prefs }
+    /** Country / category last opened in each section, kept while you watch and come back. */
+    val lastCat = HashMap<Section, String>()
     var lang by mutableStateOf(store.lang)
     var portals by mutableStateOf(store.portals)
     var activeId by mutableStateOf(store.activeId)

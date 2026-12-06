@@ -49,6 +49,7 @@ import coil.compose.AsyncImage
 import androidx.compose.foundation.border
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
 import kotlinx.coroutines.delay
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.verticalScroll
@@ -78,9 +79,10 @@ suspend fun loadItems(state: AppState, section: Section, cat: String): List<Item
 
 @Composable
 fun BrowseScreen(state: AppState, section: Section) {
-    var selected by remember(section) { mutableStateOf(ALL) }
+    var selected by remember(section) { mutableStateOf(state.lastCat[section] ?: ALL) }
+    LaunchedEffect(section, selected) { state.lastCat[section] = selected }
     // Movies/series: wait until the first category is chosen, so the whole library is never loaded by mistake.
-    var picked by remember(section) { mutableStateOf(section == Section.LIVE) }
+    var picked by remember(section) { mutableStateOf(section == Section.LIVE || state.lastCat[section] != null) }
     var loadingCats by remember { mutableStateOf(false) }
     var loadingItems by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -171,7 +173,8 @@ fun BrowseScreen(state: AppState, section: Section) {
                 }
             } else {
                 Column(Modifier.fillMaxSize()) {
-                    LazyRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val chipState = androidx.compose.foundation.lazy.rememberLazyListState((chips.indexOfFirst { it.first == selected } - 1).coerceAtLeast(0))
+                    LazyRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp), state = chipState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(chips) { (id, name) ->
                             FocusCard(onClick = { pick(id) }, shape = RoundedCornerShape(50), selected = id == selected) {
                                 Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -210,9 +213,13 @@ fun ItemsArea(state: AppState, section: Section, list: List<Item>?, loading: Boo
                 Dim(if (section == Section.LIVE) "" else state.s("noContentTxt"), 14)
             }
         }
-        section == Section.LIVE -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(list, key = { _, it -> it.key }) { i, ch ->
-                ChannelRow(state, ch, i) { state.play(list, i) }
+        section == Section.LIVE -> {
+            val lastKey = state.playList.getOrNull(state.playIndex)?.key
+            val ls = androidx.compose.foundation.lazy.rememberLazyListState((list.indexOfFirst { it.key == lastKey } - 2).coerceAtLeast(0))
+            LazyColumn(state = ls, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(list, key = { _, it -> it.key }) { i, ch ->
+                    ChannelRow(state, ch, i) { state.play(list, i) }
+                }
             }
         }
         else -> LazyVerticalGrid(
@@ -468,8 +475,11 @@ fun SearchScreen(state: AppState) {
 
 @Composable
 fun CategoryPanel(state: AppState, cats: List<Category>, chips: List<Pair<String, String>>, selected: String, pick: (String) -> Unit, modifier: Modifier) {
+    // open where you were: the chosen country stays in view when you come back from a channel
+    val catState = androidx.compose.foundation.lazy.rememberLazyListState((chips.indexOfFirst { it.first == selected } - 2).coerceAtLeast(0))
     LazyColumn(
         modifier.glassPanel(28.dp).border(2.dp, Brush.verticalGradient(listOf(Color(0xAAE9C48A), Color(0x33E9C48A), Color(0xAAE9C48A))), RoundedCornerShape(28.dp)).padding(12.dp),
+        state = catState,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items(chips) { (id, name) ->
@@ -480,13 +490,13 @@ fun CategoryPanel(state: AppState, cats: List<Category>, chips: List<Pair<String
                 onClick = { pick(id) },
                 modifier = Modifier.fillMaxWidth().height(64.dp),
                 shape = RoundedCornerShape(50),
-                background = if (on) Brush.verticalGradient(listOf(Color(0x664A5290), Color(0x33303A78))) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)),
+                background = if (on) Brush.verticalGradient(listOf(Color(0x997A1424), Color(0x664A0C1A))) else Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent)),
                 focusScale = 1.04f,
             ) {
-                Box(Modifier.fillMaxSize().then(if (on) Modifier.border(2.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFD38A), Color(0xFFFF7A3D))), RoundedCornerShape(50)) else Modifier)) {
+                Box(Modifier.fillMaxSize().then(if (on) Modifier.border(2.5.dp, Brush.verticalGradient(listOf(Color(0xFFF7DDAA), Color(0xFFB0702C))), RoundedCornerShape(50)) else Modifier)) {
                     Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            Modifier.size(50.dp).background(Brush.radialGradient(listOf(Color(0xFF4A5290), Color(0xFF1A2050))), RoundedCornerShape(50))
+                            Modifier.size(50.dp).background(Brush.radialGradient(listOf(Color(0xFF3A3236), Color(0xFF171316))), RoundedCornerShape(50))
                                 .border(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFD38A), Color(0xFF8A6A3A))), RoundedCornerShape(50)),
                             contentAlignment = Alignment.Center,
                         ) { Text(icon, fontSize = 26.sp, color = C.gold) }
@@ -534,8 +544,13 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
             EpgEngine.prefetch(state, listOfNotNull(list.getOrNull(preview + 1), list.getOrNull(preview - 1)))
         }
     }
+    // coming back from full screen: the list is where you left it, with the remote on that channel
+    val chState = androidx.compose.foundation.lazy.rememberLazyListState((startIdx - 2).coerceAtLeast(0))
+    val startFocus = remember(list) { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(list) { if (startIdx > 0) { delay(120); runCatching { startFocus.requestFocus() } } }
     LazyColumn(
         Modifier.weight(1.25f).fillMaxHeight().glassPanel(28.dp).padding(10.dp),
+        state = chState,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         itemsIndexed(list, key = { _, it -> it.key }) { i, ch ->
@@ -548,9 +563,9 @@ fun androidx.compose.foundation.layout.RowScope.LiveColumns(state: AppState, lis
                     // close the preview's connection first: many portals allow one stream at a time
                     onClick = { state.play(list, i) },
                     onLongClick = { state.toggleFav(ch); state.toast = if (state.isFav(ch)) "★ " + state.s("addFav") else state.s("removeFav") },
-                    modifier = Modifier.weight(1f).fillMaxHeight().onFocusChanged { if (it.isFocused) focusedIdx = i },
+                    modifier = Modifier.weight(1f).fillMaxHeight().then(if (i == startIdx) Modifier.focusRequester(startFocus) else Modifier).onFocusChanged { if (it.isFocused) focusedIdx = i },
                     shape = RoundedCornerShape(14.dp),
-                    background = if (on) Brush.horizontalGradient(listOf(Color(0x80C99A5B), Color(0x404A5290), Color(0x264A5290))) else Brush.horizontalGradient(listOf(Color(0x40303A78), Color(0x26303A78))),
+                    background = if (on) Brush.horizontalGradient(listOf(Color(0x99C99A5B), Color(0x667A1424), Color(0x404A0C1A))) else Brush.horizontalGradient(listOf(Color(0x40302A2E), Color(0x26201B1E))),
                     focusScale = 1.02f,
                 ) {
                     Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
