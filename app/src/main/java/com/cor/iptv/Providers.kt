@@ -36,6 +36,8 @@ interface Provider {
 object Providers {
     /** Small persistent memory (e.g. which address of a MAC portal answers), set by AppState. */
     @Volatile var kv: android.content.SharedPreferences? = null
+    /** Channels read so far while a big M3U list loads (0 = not loading), shown on the loading screen. */
+    val m3uLoaded = androidx.compose.runtime.mutableIntStateOf(0)
 
     fun create(p: Portal, mac: String): Provider = when (p.kind) {
         PortalKind.XTREAM -> XtreamProvider(p)
@@ -600,7 +602,19 @@ class M3uProvider(private val p: Portal) : Provider {
                 }
             }
         }
-        Net.eachLine(p.url.trim()) { line(it) }
+        Providers.m3uLoaded.intValue = 0
+        var first = true
+        try { Net.eachLine(p.url.trim()) { raw ->
+            if (first && raw.isNotBlank()) {
+                first = false
+                // a login / error web page instead of a list: say so instead of reading it as channels
+                if (raw.trimStart().startsWith("<")) throw IllegalStateException("M3U: link does not return a playlist")
+            }
+            val before = idx
+            line(raw)
+            if (idx != before && idx % 2000 == 0) Providers.m3uLoaded.intValue = idx
+        } } finally { Providers.m3uLoaded.intValue = 0 }
+        if (items.isEmpty()) throw java.io.IOException("M3U: empty or invalid playlist")
         cats = catSets.mapValues { it.value.values.toList() }
         cache = items
         return items
@@ -616,9 +630,9 @@ class M3uProvider(private val p: Portal) : Provider {
         return cats[section] ?: emptyList()
     }
 
-    override suspend fun items(section: Section, categoryId: String): List<Item> {
+    override suspend fun items(section: Section, categoryId: String): List<Item> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val all = load().filter { it.section == section && (categoryId == "*" || it.categoryId == categoryId) }
-        return if (section == Section.LIVE) Providers.sortByNumber(all) else all
+        if (section == Section.LIVE) Providers.sortByNumber(all) else all
     }
 
     override suspend fun episodes(series: Item): List<Episode> =

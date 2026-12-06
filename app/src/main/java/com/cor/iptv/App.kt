@@ -273,6 +273,8 @@ fun Loading(state: AppState) {
             CircularProgressIndicator(color = C.gold)
             Spacer(Modifier.height(12.dp))
             Dim(state.s("loading") + "…")
+            val n = Providers.m3uLoaded.intValue
+            if (n > 0) Dim("%,d".format(n).replace(',', ' ').replace('\u00a0', ' ') + " ·  M3U")
         }
     }
 }
