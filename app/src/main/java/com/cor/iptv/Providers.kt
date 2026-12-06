@@ -42,7 +42,19 @@ object Providers {
     fun create(p: Portal, mac: String): Provider = when (p.kind) {
         PortalKind.XTREAM -> XtreamProvider(p)
         PortalKind.MAC -> StalkerProvider(p, p.mac.ifBlank { mac })
-        PortalKind.M3U -> M3uProvider(p)
+        PortalKind.M3U -> xtreamLink(p)?.let { XtreamLinkProvider(it, M3uProvider(p)) } ?: M3uProvider(p)
+    }
+
+    /** An M3U link of an Xtream panel (get.php?username=…&password=…): the same account through its fast API. */
+    private fun xtreamLink(p: Portal): Portal? {
+        val u = p.url.trim()
+        if (!u.contains("/get.php", true)) return null
+        val q = u.substringAfter('?', "")
+        fun param(n: String) = q.split('&').firstOrNull { it.startsWith("$n=", true) }?.substringAfter('=')
+            ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }.orEmpty()
+        val user = param("username"); val pass = param("password")
+        if (user.isBlank() || pass.isBlank()) return null
+        return p.copy(url = u.substringBefore("/get.php"), user = user, pass = pass)
     }
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
@@ -651,4 +663,33 @@ class M3uProvider(private val p: Portal) : Provider {
     override suspend fun episodeUrls(series: Item, ep: Episode): List<String> = listOf(ep.url.ifBlank { series.url })
 
     override suspend fun epg(item: Item): List<EpgEntry> = emptyList()
+}
+
+
+/**
+ * An M3U link that belongs to an Xtream panel: opened through the panel's API (categories load on demand, no
+ * huge list download, EPG and replay). If the API does not answer, the plain M3U list is used instead.
+ */
+class XtreamLinkProvider(xtreamPortal: Portal, private val m3u: M3uProvider) : Provider {
+    private val xtream = XtreamProvider(xtreamPortal)
+    @Volatile private var chosen: Provider? = null
+    private val pickMutex = kotlinx.coroutines.sync.Mutex()
+    private suspend fun pick(): Provider = chosen ?: pickMutex.withLock {
+        chosen ?: (try { xtream.account(); xtream } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            m3u
+        }).also { chosen = it }
+    }
+    override suspend fun account(): AccountInfo = pick().let { if (it === xtream) xtream.account() else m3u.account() }
+    override suspend fun categories(section: Section) = pick().categories(section)
+    override suspend fun items(section: Section, categoryId: String) = pick().items(section, categoryId)
+    override suspend fun episodes(series: Item) = pick().episodes(series)
+    override suspend fun streamUrls(item: Item) = pick().streamUrls(item)
+    override suspend fun episodeUrls(series: Item, ep: Episode) = pick().episodeUrls(series, ep)
+    override suspend fun epg(item: Item) = pick().epg(item)
+    override suspend fun count(section: Section) = pick().count(section)
+    override suspend fun archiveEpg(item: Item, dayStart: Long, dayEnd: Long) = pick().archiveEpg(item, dayStart, dayEnd)
+    override suspend fun warmUp() { pick().warmUp() }
+    override suspend fun archiveUrls(item: Item, e: EpgEntry) = pick().archiveUrls(item, e)
+    override fun playHeaders(): Map<String, String> = (chosen ?: xtream).playHeaders()
 }
