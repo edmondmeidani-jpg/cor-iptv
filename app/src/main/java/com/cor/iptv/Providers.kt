@@ -59,6 +59,25 @@ object Providers {
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
+    /** The form of an address without anything personal (host, file type, names of the parameters), for diagnostics. */
+    fun shape(u: String): String {
+        val t = u.trim()
+        if (t.isEmpty()) return "(empty)"
+        val pre = t.substringBefore("http", "").trim()
+        val url = t.substring(t.indexOf("http").coerceAtLeast(0))
+        val host = Regex("^https?://([^/?]+)").find(url)?.groupValues?.get(1) ?: return (pre + " " + url.take(12)).trim() + "…"
+        val path = url.substringAfter(host).substringBefore('?')
+        val last = path.substringAfterLast('/')
+        val ext = last.substringAfterLast('.', "").take(5)
+        val segs = path.trim('/').split('/').filter { it.isNotEmpty() }.size
+        val keys = url.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.joinToString(",") { kv ->
+            val k = kv.substringBefore('='); val v = kv.substringAfter('=', "")
+            k + if (v.isEmpty()) "=∅" else ""
+        }
+        return (if (pre.isNotEmpty()) "$pre " else "") + host + " /" + segs + "seg" + (if (ext.isNotEmpty()) " .$ext" else "") +
+            (if (path.contains("/ch/")) " ch/" else "") + (if (keys.isNotEmpty()) " ?$keys" else "")
+    }
+
     /** A real rating ("7.4"), or "" for N/A, 0 and junk. */
     fun rating(s: String?): String {
         val v = s?.trim()?.replace(',', '.')?.toDoubleOrNull() ?: return ""
@@ -503,7 +522,9 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
             token = ""
             c = clean(call(q).optJSONObject("js")?.optString("cmd").orEmpty())
         }
-        return c.ifBlank { clean(cmd) }
+        val out = c.ifBlank { clean(cmd) }
+        Diag.log("MAC link $type: " + Providers.shape(cmd) + " → " + Providers.shape(out))
+        return out
     }
 
     override suspend fun streamUrls(item: Item): List<String> = when (item.section) {

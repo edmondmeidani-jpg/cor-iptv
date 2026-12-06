@@ -361,6 +361,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                 } else if (!readyOnce && stuck > (if (refresher != null) 8_000 else 15_000)) {
                     // never started: try the next way of opening it
                     bufferingSince = now
+                    Diag.log("Try ${attempt + 1}/${candidates.size}: no picture after ${stuck / 1000} s" + (candidates.getOrNull(attempt)?.let { c -> " · " + (if (c.okhttp) "okhttp" else "default") + " · headers " + c.headers.keys.joinToString("+") } ?: ""))
                     startFresh(attempt + 1)
                 }
             }
@@ -532,6 +533,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                     val code = Regex("(\\d{3})").find(cause)?.value ?: error.errorCodeName.removePrefix("ERROR_CODE_")
                     val kind = c.url.substringAfterLast('.').take(4).let { if (it.length <= 4 && !it.contains('/')) it else "" }
                     log = (log + "$host ${if (kind.isNotEmpty()) ".$kind " else ""}→ $code").takeLast(12)
+                    Diag.log("Try ${attempt + 1}/${candidates.size} failed: $host → $code · " + (if (c.okhttp) "okhttp" else "default") + (c.mime?.let { " $it" } ?: "") + " · headers " + c.headers.keys.joinToString("+"))
                 }
                 startFresh(attempt + 1)
             }
@@ -577,6 +579,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         serverFails = 0; decoderSwaps = 0; softDecoder = false
         loadStart = android.os.SystemClock.elapsedRealtime()
         loadName = episode?.title ?: item?.name ?: ""
+        Diag.log("Open: " + loadName)
         stallStart = 0L
         main.removeCallbacksAndMessages(null)
         main.postDelayed(watchdog, 2_000)
