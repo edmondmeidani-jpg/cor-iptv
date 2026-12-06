@@ -580,9 +580,14 @@ class M3uProvider(private val p: Portal) : Provider {
                 else -> {
                     val inf = info ?: ""
                     // the name is after the last comma that is outside the quoted attributes
-                    val q = inf.lastIndexOf('"')
-                    val name = inf.substring(inf.indexOf(',', if (q >= 0) q else 0).let { if (it < 0) inf.length else it + 1 }).trim()
-                        .ifBlank { "Channel ${idx + 1}" }
+                    var cut = -1
+                    var inQ = false
+                    for (k in inf.indices) {
+                        val ch = inf[k]
+                        if (ch == '"') inQ = !inQ else if (ch == ',' && !inQ) { cut = k; break }
+                    }
+                    if (cut < 0) cut = inf.lastIndexOf(',')
+                    val name = (if (cut >= 0) inf.substring(cut + 1) else "").trim().ifBlank { "Channel ${idx + 1}" }
                     val group = attr(inf, "group-title").ifBlank { "—" }
                     val lower = line.lowercase()
                     val section = when {
@@ -634,6 +639,9 @@ class M3uProvider(private val p: Portal) : Provider {
         val all = load().filter { it.section == section && (categoryId == "*" || it.categoryId == categoryId) }
         if (section == Section.LIVE) Providers.sortByNumber(all) else all
     }
+
+    // totals for the home tiles, from the list already read (no second download)
+    override suspend fun count(section: Section): Int? = load().count { it.section == section }
 
     override suspend fun episodes(series: Item): List<Episode> =
         listOf(Episode(id = series.id, season = 1, number = 1, title = series.name, url = series.url))
