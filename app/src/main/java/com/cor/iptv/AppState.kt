@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 enum class Screen { LANG, HOME, LIVE, MOVIES, SERIES, SERIES_DETAIL, PLAYER, PORTALS, SETTINGS, SEARCH, FAVORITES, REPLAY }
 
 class AppState(val store: Store) {
+    init { Providers.kv = store.prefs }
     var lang by mutableStateOf(store.lang)
     var portals by mutableStateOf(store.portals)
     var activeId by mutableStateOf(store.activeId)

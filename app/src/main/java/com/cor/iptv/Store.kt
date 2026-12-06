@@ -6,6 +6,7 @@ import kotlin.random.Random
 
 class Store(context: Context) {
     private val p: SharedPreferences = context.getSharedPreferences("cor_iptv", Context.MODE_PRIVATE)
+    val prefs: SharedPreferences get() = p
 
     var portals: List<Portal>
         get() = Json.portalsFromString(p.getString("portals", null))

@@ -20,6 +20,20 @@ object Net {
         .retryOnConnectionFailure(true)
         .build()
 
+    /** For small, time-critical portal calls (login, channel link): fail fast and try again instead of hanging. */
+    val fastClient: OkHttpClient = client.newBuilder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .build()
+
+    suspend fun getFast(url: String, headers: Map<String, String> = emptyMap()): String =
+        try {
+            getOnce(url, headers, fastClient)
+        } catch (e: IOException) {
+            kotlinx.coroutines.delay(250)
+            getOnce(url, headers, fastClient)
+        }
+
     /** Reads only the beginning of a (possibly huge) response. */
     suspend fun head(url: String, maxBytes: Int = 65_536): String = withContext(Dispatchers.IO) {
         val r = Request.Builder().url(url).header("User-Agent", PLAYER_UA).build()
@@ -66,10 +80,10 @@ object Net {
             getOnce(url, headers)
         }
 
-    private suspend fun getOnce(url: String, headers: Map<String, String>): String = withContext(Dispatchers.IO) {
+    private suspend fun getOnce(url: String, headers: Map<String, String>, c: OkHttpClient = client): String = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(url).header("User-Agent", headers["User-Agent"] ?: UA)
         headers.forEach { (k, v) -> if (k != "User-Agent") b.header(k, v) }
-        client.newCall(b.build()).execute().use { r ->
+        c.newCall(b.build()).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP " + r.code)
             r.body?.string() ?: ""
         }
