@@ -619,6 +619,8 @@ class StreamController(ctx: Context, private val store: Store? = null) {
             }
         }) else null
         val list = ArrayList<StreamTry>()
+        // DASH (.mpd) addresses: tell the player it is DASH from the start
+        urls.forEachIndexed { i, u -> if (u.substringBefore('?').endsWith(".mpd", true)) list += StreamTry(u, MimeTypes.APPLICATION_MPD, h, okhttp = false, urlIndex = i) }
         urls.forEachIndexed { i, u -> list += StreamTry(u, null, h, okhttp = false, urlIndex = i) }
         if (!isMac) urls.forEachIndexed { i, u -> Net.ALT_PLAYER_UAS.forEach { ua -> list += StreamTry(u, null, mapOf("User-Agent" to ua), okhttp = false, urlIndex = i) } }
         urls.forEachIndexed { i, u ->
