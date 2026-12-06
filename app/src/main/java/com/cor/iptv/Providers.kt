@@ -36,6 +36,8 @@ interface Provider {
 object Providers {
     /** Small persistent memory (e.g. which address of a MAC portal answers), set by AppState. */
     @Volatile var kv: android.content.SharedPreferences? = null
+    /** The provider of the portal in use (set by AppState); background work of other providers stops. */
+    @Volatile var alive: Provider? = null
     /** Channels read so far while a big M3U list loads (0 = not loading), shown on the loading screen. */
     val m3uLoaded = androidx.compose.runtime.mutableIntStateOf(0)
 
@@ -376,6 +378,7 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
 
     private suspend fun call(query: String): JSONObject {
         ensureAuth()
+        startWatchdog()
         val first = runCatching { Net.get(endpoint + "?" + query + "&JsHttpRequest=1-xml", headers()) }
         val txt = first.getOrNull()
         // The portal session expires after a while (other apps simply log in again): then the answer is
@@ -424,6 +427,34 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
     }
 
     override suspend fun warmUp() { runCatching { ensureAuth() } }
+
+    // Like a real MAG box / StbEmu: tell the portal every minute that the box is still on (watchdog). Without it
+    // the portal marks the session as gone after some minutes and the links it gives are then refused - channels
+    // open for a while and then stop opening. Only a ping: it never logs in again by itself (that replaced the
+    // session while a channel was starting); a gone session is renewed by the next portal call (call()).
+    private val bg = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    @Volatile private var watchdog: kotlinx.coroutines.Job? = null
+    @Volatile private var lastUse = 0L
+    private fun startWatchdog() {
+        lastUse = System.currentTimeMillis()
+        if (watchdog?.isActive == true) return
+        watchdog = bg.launch {
+            while (true) {
+                kotlinx.coroutines.delay(60_000)
+                // stop when another portal is in use or the app has not used this one for 30 minutes
+                if (Providers.alive !== this@StalkerProvider || System.currentTimeMillis() - lastUse > 30 * 60_000L) break
+                val ep = endpoint ?: continue
+                if (token.isEmpty()) continue
+                val t = runCatching {
+                    Net.get("$ep?type=watchdog&action=get_events&cur_play_type=1&event_active_id=0&init=0&JsHttpRequest=1-xml", headers())
+                }.getOrNull()
+                if (t != null && t.contains("Authorization failed", true)) {
+                    Diag.log("MAC watchdog: session gone, next call logs in again")
+                    token = ""
+                }
+            }
+        }
+    }
 
     override suspend fun account(): AccountInfo {
         val js = call("type=account_info&action=get_main_info").optJSONObject("js") ?: return AccountInfo()
@@ -524,12 +555,12 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
     /** A real address the player can open (not empty, not a localhost placeholder, not missing the stream). */
     private fun playable(c: String) = c.startsWith("http") && !c.contains("localhost") && !c.endsWith("stream=") && !c.contains("stream=&")
 
-    private suspend fun link(type: String, cmd: String, extra: String = ""): String {
+    private suspend fun link(type: String, cmd: String, extra: String = "", relogin: Boolean = true): String {
         val q = "type=$type&action=create_link&cmd=" + Providers.enc(cmd) + "&series=" + extra.removePrefix("&series=") +
             "&forced_storage=undefined&disable_ad=0&download=0&force_ch_link_check=0"
         var c = clean(call(q).optJSONObject("js")?.optString("cmd").orEmpty())
         // no real address back (session gone or a placeholder like http://localhost/…): log in again and ask once more
-        if (!playable(c)) {
+        if (!playable(c) && relogin) {
             token = ""
             c = clean(call(q).optJSONObject("js")?.optString("cmd").orEmpty())
         }
@@ -546,7 +577,7 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
         if (live != null && direct != null && tmpLink[live.id] == false) {
             // the box plays this address as it is; a portal link is kept only as the second way
             Diag.log("MAC $type: channel address first (" + Providers.shape(direct) + ")")
-            val alt = runCatching { link(type, cmd, extra) }.getOrNull()?.takeIf { playable(it) && it != direct }
+            val alt = runCatching { link(type, cmd, extra, relogin = false) }.getOrNull()?.takeIf { playable(it) && it != direct }
             return listOfNotNull(direct, alt)
         }
         val made = try { link(type, cmd, extra) } catch (e: Exception) {

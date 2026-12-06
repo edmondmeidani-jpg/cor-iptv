@@ -55,8 +55,9 @@ class AppState(val store: Store) {
     fun provider(): Provider? {
         val p = activePortal ?: return null
         val c = providerCache
-        if (c != null && c.first == p.id) return c.second
+        if (c != null && c.first == p.id) return c.second.also { Providers.alive = it }
         val pr = Providers.create(p, store.deviceMac)
+        Providers.alive = pr
         providerCache = p.id to pr
         return pr
     }
