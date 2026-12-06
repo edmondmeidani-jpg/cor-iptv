@@ -373,6 +373,7 @@ fun HomeScreen(state: AppState) {
     LaunchedEffect(state.activeId) { state.loadRecent() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 700.dp
+        val tileH = maxHeight * 0.40f
         val tiles = listOf(
             HomeTile(state.s("live").uppercase(), state.s("liveSub"), CorIcons.LiveTv, count(Section.LIVE, state.s("channels"))) { state.go(Screen.LIVE) },
             HomeTile(state.s("movies").uppercase(), state.s("moviesSub"), CorIcons.Movie, count(Section.MOVIES, "")) { state.go(Screen.MOVIES) },
@@ -395,7 +396,7 @@ fun HomeScreen(state: AppState) {
             Header(state)
             if (wide) {
                 Spacer(Modifier.weight(0.35f))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 56.dp).height(maxHeight * 0.40f), horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 56.dp).height(tileH), horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
                     tiles.forEachIndexed { i, t -> HomeTileView(t, Modifier.weight(if (i == 0) 1.25f else 1f).fillMaxHeight(if (i == 0) 1f else 0.9f), big = i == 0, focus = if (i == 0) fr else null) }
                 }
                 Spacer(Modifier.weight(0.25f))
