@@ -359,6 +359,7 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
     @Volatile private var token: String = ""
     private val authMutex = kotlinx.coroutines.sync.Mutex()
     private var liveAll: List<Item>? = null
+    private val tmpLink = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     private val liveMutex = kotlinx.coroutines.sync.Mutex()
 
     override fun playHeaders(): Map<String, String> = headers() - "Authorization"
@@ -450,6 +451,12 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
             val all = liveMutex.withLock {
                 liveAll ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val data = call("type=itv&action=get_all_channels").optJSONObject("js")?.optJSONArray("data").objects()
+                    // MAG boxes ask the portal for a temporary link only when the channel says so
+                    // (use_http_tmp_link / use_load_balancing); otherwise they play the channel's own address.
+                    data.forEach { o ->
+                        fun on(k: String) = o.optString(k) == "1" || o.optInt(k, 0) == 1
+                        tmpLink[o.optString("id")] = on("use_http_tmp_link") || on("use_load_balancing")
+                    }
                     Providers.sortByNumber(data.map {
                         Item(
                             id = it.optString("id"), name = it.optString("name"), section = section,
@@ -513,27 +520,57 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
         return out
     }
 
+    private fun clean(c: String) = c.trim().removePrefix("ffmpeg ").removePrefix("auto ").removePrefix("ffrt ").trim()
+    /** A real address the player can open (not empty, not a localhost placeholder, not missing the stream). */
+    private fun playable(c: String) = c.startsWith("http") && !c.contains("localhost") && !c.endsWith("stream=") && !c.contains("stream=&")
+
     private suspend fun link(type: String, cmd: String, extra: String = ""): String {
-        val q = "type=$type&action=create_link&cmd=" + Providers.enc(cmd) + extra + "&forced_storage=undefined&disable_ad=0&download=0"
-        fun clean(c: String) = c.removePrefix("ffmpeg ").removePrefix("auto ").removePrefix("ffrt ").trim()
+        val q = "type=$type&action=create_link&cmd=" + Providers.enc(cmd) + "&series=" + extra.removePrefix("&series=") +
+            "&forced_storage=undefined&disable_ad=0&download=0&force_ch_link_check=0"
         var c = clean(call(q).optJSONObject("js")?.optString("cmd").orEmpty())
         // no real address back (session gone or a placeholder like http://localhost/…): log in again and ask once more
-        if (!c.startsWith("http") || c.contains("localhost") || c.endsWith("stream=") || c.contains("stream=&")) {
+        if (!playable(c)) {
             token = ""
             c = clean(call(q).optJSONObject("js")?.optString("cmd").orEmpty())
         }
-        val out = c.ifBlank { clean(cmd) }
-        Diag.log("MAC link $type: " + Providers.shape(cmd) + " → " + Providers.shape(out))
-        return out
+        Diag.log("MAC link $type: " + Providers.shape(cmd) + " → " + Providers.shape(c))
+        return c
+    }
+
+    /**
+     * The addresses to open for one channel / film, like a MAG box: the channel's own address when the portal does
+     * not ask for a temporary link, otherwise a fresh link from the portal; the other one is kept as a second way.
+     */
+    private suspend fun urlsFor(type: String, cmd: String, extra: String, live: Item?): List<String> {
+        val direct = clean(cmd).takeIf { playable(it) }
+        if (live != null && direct != null && tmpLink[live.id] == false) {
+            // the box plays this address as it is; a portal link is kept only as the second way
+            Diag.log("MAC $type: channel address first (" + Providers.shape(direct) + ")")
+            val alt = runCatching { link(type, cmd, extra) }.getOrNull()?.takeIf { playable(it) && it != direct }
+            return listOfNotNull(direct, alt)
+        }
+        val made = try { link(type, cmd, extra) } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (direct == null) throw e
+            Diag.log("MAC link failed (" + (e.message ?: "?") + "), using the channel address")
+            ""
+        }
+        return when {
+            playable(made) && direct != null && made != direct -> listOf(made, direct)
+            playable(made) -> listOf(made)
+            direct != null -> listOf(direct)
+            made.isNotBlank() -> listOf(made)
+            else -> emptyList()
+        }
     }
 
     override suspend fun streamUrls(item: Item): List<String> = when (item.section) {
-        Section.LIVE -> listOf(link("itv", item.cmd))
-        else -> listOf(link("vod", item.cmd))
+        Section.LIVE -> urlsFor("itv", item.cmd, "", item)
+        else -> urlsFor("vod", item.cmd, "", null)
     }
 
     override suspend fun episodeUrls(series: Item, ep: Episode): List<String> =
-        listOf(link("vod", ep.cmd, "&series=" + ep.number))
+        urlsFor("vod", ep.cmd, "&series=" + ep.number, null)
 
     override suspend fun epg(item: Item): List<EpgEntry> {
         val arr = call("type=itv&action=get_short_epg&ch_id=" + Providers.enc(item.id) + "&size=10").optJSONArray("js")

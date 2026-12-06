@@ -512,7 +512,8 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                 }
                 // Still refused after fresh links: the server is closing the door (444 = no answer). Trying other ways
                 // only adds connections and can get the device blocked for a while, so stop and say why.
-                if (!readyOnce && refresher != null && httpRefused && lastLoadErr.contains("444")) {
+                val otherAddressLeft = candidates.getOrNull(attempt)?.let { c -> candidates.drop(attempt + 1).any { it.urlIndex != c.urlIndex } } == true
+                if (!readyOnce && refresher != null && httpRefused && lastLoadErr.contains("444") && !otherAddressLeft) {
                     Diag.log("Server keeps refusing (444): stop retrying")
                     lastError = "HTTP 444 · " + (appCtx.getString(R.string.err444))
                     failed = true
@@ -628,14 +629,19 @@ class StreamController(ctx: Context, private val store: Store? = null) {
             // refuse or never answer. Every try asks the portal for a new one-time link (startFresh).
             val hMin = h.filterKeys { it == "User-Agent" || it == "Cookie" }
             val hUa = h.filterKeys { it == "User-Agent" }
-            urls.forEachIndexed { i, u ->
+            // ways per address, then taken in turns (1st way of each address first) so a second address
+            // (the channel's own one / the portal link) is tried early, not after every way of the first
+            val per = urls.mapIndexed { i, u ->
+                val l = ArrayList<StreamTry>()
                 val noExt = !Regex("\\.[a-zA-Z0-9]{2,4}(\\?|$)").containsMatchIn(u.substringAfterLast('/'))
-                if (u.substringBefore('?').endsWith(".mpd", true)) list += StreamTry(u, MimeTypes.APPLICATION_MPD, hMin, okhttp = false, urlIndex = i)
-                list += StreamTry(u, null, hMin, okhttp = false, urlIndex = i)
-                if (u.contains(".m3u8") || noExt) list += StreamTry(u, MimeTypes.APPLICATION_M3U8, hMin, okhttp = false, urlIndex = i)
-                list += StreamTry(u, null, hUa, okhttp = true, urlIndex = i)
-                list += StreamTry(u, null, h, okhttp = false, urlIndex = i)
+                if (u.substringBefore('?').endsWith(".mpd", true)) l += StreamTry(u, MimeTypes.APPLICATION_MPD, hMin, okhttp = false, urlIndex = i)
+                l += StreamTry(u, null, hMin, okhttp = false, urlIndex = i)
+                if (u.contains(".m3u8") || noExt) l += StreamTry(u, MimeTypes.APPLICATION_M3U8, hMin, okhttp = false, urlIndex = i)
+                l += StreamTry(u, null, hUa, okhttp = true, urlIndex = i)
+                l += StreamTry(u, null, h, okhttp = false, urlIndex = i)
+                l
             }
+            for (k in 0 until (per.maxOfOrNull { it.size } ?: 0)) per.forEach { l -> l.getOrNull(k)?.let { list += it } }
         } else {
         // DASH (.mpd) addresses: tell the player it is DASH from the start
         urls.forEachIndexed { i, u -> if (u.substringBefore('?').endsWith(".mpd", true)) list += StreamTry(u, MimeTypes.APPLICATION_MPD, h, okhttp = false, urlIndex = i) }
