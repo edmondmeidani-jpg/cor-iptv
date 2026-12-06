@@ -737,7 +737,11 @@ private fun ChannelDrawer(state: AppState, w: androidx.compose.ui.unit.Dp, catW:
         Column(panel.width(w).padding(start = 10.dp, end = 10.dp, top = 14.dp, bottom = 10.dp)) {
             if (catW == 0.dp && cats.isNotEmpty()) {
                 // countries as chips (phone)
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                // start the row at the chosen country (not at the first one) and follow it when it changes
+                val selIdx = cats.indexOfFirst { it.id == viewCat.ifEmpty { curCat } }.coerceAtLeast(0)
+                val rs = rememberLazyListState(initialFirstVisibleItemIndex = selIdx)
+                LaunchedEffect(selIdx) { runCatching { rs.animateScrollToItem(selIdx) } }
+                androidx.compose.foundation.lazy.LazyRow(state = rs, horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                     itemsIndexed(cats, key = { _, c -> c.id }) { _, c ->
                         val on = c.id == viewCat || (viewCat.isEmpty() && c.id == curCat)
                         Pill(catLabel(c), onClick = { pickCat(c) }, primary = on)
