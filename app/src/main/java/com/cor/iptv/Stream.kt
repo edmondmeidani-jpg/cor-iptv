@@ -358,7 +358,7 @@ class StreamController(ctx: Context, private val store: Store? = null) {
                 } else if (!readyOnce && !hasNetwork()) {
                     bufferingSince = now
                     recover(Cause.INTERNET, "no internet")
-                } else if (!readyOnce && stuck > (if (refresher != null) 10_000 else 15_000)) {
+                } else if (!readyOnce && stuck > (if (refresher != null) 8_000 else 15_000)) {
                     // never started: try the next way of opening it
                     bufferingSince = now
                     startFresh(attempt + 1)
@@ -647,7 +647,9 @@ class StreamController(ctx: Context, private val store: Store? = null) {
         val portalId = state.activePortal?.id ?: -1L
         curPortal = portalId
         // learned from earlier channels of this portal: start straight in keyframe mode (no 3-6 s black wait)
-        allowNonIdr = item?.section == Section.LIVE && state.store.nonIdr(portalId)
+        // MAC portal live channels: show the picture from the first frame that can be drawn instead of waiting
+        // seconds for a full keyframe (MAG boxes / StbEmu do the same)
+        allowNonIdr = item?.section == Section.LIVE && (isMac || state.store.nonIdr(portalId))
         val known = Recipes.get(portalId, state.store)
         val learned = list.distinct().let { l -> if (known == null) l else l.filter { it.recipe == known } + l.filter { it.recipe != known } }
         // Stream format chosen in the settings (like TiviMate): MPEG-TS or HLS first
