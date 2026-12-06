@@ -373,8 +373,8 @@ fun HomeScreen(state: AppState) {
         val tileH = maxHeight * 0.40f
         val tiles = listOf(
             HomeTile(state.s("live").uppercase(), state.s("liveSub"), CorIcons.LiveTv, count(Section.LIVE, state.s("channels"))) { state.go(Screen.LIVE) },
-            HomeTile(state.s("movies").uppercase(), state.s("moviesSub"), CorIcons.Movie, count(Section.MOVIES, "")) { state.go(Screen.MOVIES) },
-            HomeTile(state.s("series").uppercase(), state.s("seriesSub"), CorIcons.Tv, count(Section.SERIES, "")) { state.go(Screen.SERIES) },
+            HomeTile(state.s("movies").uppercase(), state.s("moviesSub"), CorIcons.Movie, count(Section.MOVIES, state.s("movies").lowercase())) { state.go(Screen.MOVIES) },
+            HomeTile(state.s("series").uppercase(), state.s("seriesSub"), CorIcons.Tv, count(Section.SERIES, state.s("series").lowercase())) { state.go(Screen.SERIES) },
             HomeTile(state.s("replay").uppercase(), state.s("replaySub"), CorIcons.History, "") { state.go(Screen.REPLAY) },
         )
         // Continue Watching: what was watched last; until then, the first films of the list
@@ -412,9 +412,9 @@ fun HomeScreen(state: AppState) {
             } else {
                 Column(Modifier.weight(1f).then(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PortalChip(state, small = true)
-                    HomeTileView(tiles[0], Modifier.fillMaxWidth().height(150.dp), big = true, focus = fr, phone = true)
+                    HomeTileView(tiles[0], Modifier.fillMaxWidth().height(172.dp), big = true, focus = fr, phone = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        tiles.drop(1).forEach { HomeTileView(it, Modifier.weight(1f).height(112.dp), big = false, focus = null, small = true) }
+                        tiles.drop(1).forEach { HomeTileView(it, Modifier.weight(1f).height(124.dp), big = false, focus = null, small = true) }
                     }
                     if (cont.isNotEmpty()) {
                         Text(if (state.recent.isNotEmpty()) state.s("continueW") else state.s("movies"), color = C.gold, fontSize = 18.sp)
@@ -457,12 +457,12 @@ fun HomeTileView(t: HomeTile, modifier: Modifier, big: Boolean, focus: FocusRequ
         Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color(0x22FFFFFF), Color.Transparent, Color.Transparent, Color(0x10FFFFFF)))))
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(10.dp)) {
             androidx.compose.material3.Icon(t.icon, null, tint = if (focused) Color(0xFFF7DDAA) else C.gold,
-                modifier = Modifier.size(if (small) 34.dp else if (phone) 52.dp else if (big) 96.dp else 78.dp))
+                modifier = Modifier.size(if (small) 30.dp else if (phone) 46.dp else if (big) 96.dp else 78.dp))
             Spacer(Modifier.height(if (small || phone) 6.dp else 14.dp))
             Text(t.title, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 style = androidx.compose.ui.text.TextStyle(brush = C.goldText, fontSize = (if (small) 16 else if (phone) 26 else if (big) 52 else 42).sp, fontWeight = FontWeight.Bold, fontFamily = C.condensed))
             if (!small) Text(t.sub, color = C.text, fontSize = if (phone) 15.sp else if (big) 24.sp else 20.sp, maxLines = 1)
-            if (t.count.isNotBlank() && !small) Text(t.count, color = C.dim, fontSize = if (phone) 13.sp else 16.sp, maxLines = 1)
+            if (t.count.isNotBlank()) Text(t.count, color = C.dim, fontSize = if (small) 12.sp else if (phone) 14.sp else 17.sp, maxLines = 1)
         }
     }
 }
