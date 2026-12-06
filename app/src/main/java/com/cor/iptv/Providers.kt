@@ -325,8 +325,6 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
     @Volatile private var endpoint: String? = null
     @Volatile private var token: String = ""
     private val authMutex = kotlinx.coroutines.sync.Mutex()
-    private val keep = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
-    @Volatile private var keepAlive: kotlinx.coroutines.Job? = null
     private var liveAll: List<Item>? = null
     private val liveMutex = kotlinx.coroutines.sync.Mutex()
 
@@ -340,17 +338,6 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
         h["Referer"] = "$root/"
         if (token.isNotEmpty()) h["Authorization"] = "Bearer $token"
         return h
-    }
-
-    /** Same as call() but with short timeouts: used to get a channel link, where every second counts. */
-    private suspend fun callFast(query: String): JSONObject {
-        ensureAuth()
-        val txt = runCatching { Net.getFast(endpoint + "?" + query + "&JsHttpRequest=1-xml", headers()) }.getOrNull()
-        val ok = txt != null && !txt.contains("Authorization failed", true) && runCatching { JSONObject(txt).has("js") }.getOrDefault(false)
-        if (ok) return JSONObject(txt!!)
-        token = ""
-        ensureAuth()
-        return JSONObject(Net.getFast(endpoint + "?" + query + "&JsHttpRequest=1-xml", headers()))
     }
 
     private suspend fun call(query: String): JSONObject {
@@ -376,18 +363,22 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
             var lastError: Exception? = null
             for (e in order) {
                 try {
-                    val txt = Net.getFast("$e?type=stb&action=handshake&token=&JsHttpRequest=1-xml", headers())
+                    val txt = Net.get("$e?type=stb&action=handshake&token=&JsHttpRequest=1-xml", headers())
                     val js = JSONObject(txt).optJSONObject("js") ?: continue
                     val tk = js.optString("token")
                     if (tk.isBlank()) continue
                     endpoint = e
                     token = tk
-                    Net.getFast(
-                        "$e?type=stb&action=get_profile&hd=1&ver=ImageDescription%3A+0.2.18-r23-250&num_banks=2&stb_type=MAG250&image_version=218&video_out=hdmi&auth_second_step=1&hw_version=1.7-BD-00&not_valid_token=0&JsHttpRequest=1-xml",
-                        headers(),
-                    )
+                    // second step of the login (the profile of the box); a slow answer must not undo the login
+                    try {
+                        Net.get(
+                            "$e?type=stb&action=get_profile&hd=1&ver=ImageDescription%3A+0.2.18-r23-250&num_banks=2&stb_type=MAG250&image_version=218&video_out=hdmi&auth_second_step=1&hw_version=1.7-BD-00&not_valid_token=0&JsHttpRequest=1-xml",
+                            headers(),
+                        )
+                    } catch (ex: Exception) {
+                        if (ex is kotlinx.coroutines.CancellationException) throw ex
+                    }
                     if (e != known) Providers.kv?.edit()?.putString("ep_" + root, e)?.apply()
-                    startKeepAlive()
                     return
                 } catch (ex: Exception) {
                     if (ex is kotlinx.coroutines.CancellationException) throw ex
@@ -395,26 +386,6 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
                 }
             }
             throw lastError ?: IllegalStateException("portal")
-        }
-    }
-
-    /** Like a real MAG box: tell the portal every minute that we are still here, so the session never
-     *  expires (an expired session is what makes channels slow to open and refused with 444). */
-    private fun startKeepAlive() {
-        if (keepAlive?.isActive == true) return
-        keepAlive = keep.launch {
-            while (true) {
-                kotlinx.coroutines.delay(55_000)
-                val ep = endpoint ?: continue
-                val ok = runCatching {
-                    val t = Net.getFast("$ep?type=watchdog&action=get_events&cur_play_type=1&event_active_id=0&init=0&JsHttpRequest=1-xml", headers())
-                    !t.contains("Authorization failed", true)
-                }.getOrDefault(false)
-                if (!ok) {
-                    token = ""
-                    runCatching { ensureAuth() }
-                }
-            }
         }
     }
 
@@ -512,11 +483,11 @@ class StalkerProvider(private val p: Portal, private val mac: String) : Provider
     private suspend fun link(type: String, cmd: String, extra: String = ""): String {
         val q = "type=$type&action=create_link&cmd=" + Providers.enc(cmd) + extra + "&forced_storage=undefined&disable_ad=0&download=0"
         fun clean(c: String) = c.removePrefix("ffmpeg ").removePrefix("auto ").removePrefix("ffrt ").trim()
-        var c = clean(callFast(q).optJSONObject("js")?.optString("cmd").orEmpty())
+        var c = clean(call(q).optJSONObject("js")?.optString("cmd").orEmpty())
         // no real address back (session gone or a placeholder like http://localhost/…): log in again and ask once more
         if (!c.startsWith("http") || c.contains("localhost") || c.endsWith("stream=") || c.contains("stream=&")) {
             token = ""
-            c = clean(callFast(q).optJSONObject("js")?.optString("cmd").orEmpty())
+            c = clean(call(q).optJSONObject("js")?.optString("cmd").orEmpty())
         }
         return c.ifBlank { clean(cmd) }
     }
