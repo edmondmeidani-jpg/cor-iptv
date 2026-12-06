@@ -241,30 +241,27 @@ fun Header(state: AppState, title: String? = null, showBack: Boolean = false) {
             return@BoxWithConstraints
         }
         Row(
-            bar.padding(horizontal = 12.dp, vertical = 8.dp),
+            bar.padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showBack) {
                 Pill("‹", onClick = { state.back() })
                 Spacer(Modifier.width(8.dp))
             }
-            BrandLogo(36.dp)
+            BrandLogo(30.dp)
             Spacer(Modifier.width(8.dp))
             if (title == null) {
-                Column(Modifier.weight(1f)) {
-                    GoldTitle("COR IPTV PREMIUM", 14)
-                    PortalChip(state, small = true)
-                }
+                GoldTitle("COR IPTV PREMIUM", 13, Modifier.weight(1f))
             } else {
                 Text(title, color = C.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
             FocusCard(onClick = { state.go(Screen.SEARCH) }, shape = RoundedCornerShape(50)) {
                 androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Search, contentDescription = state.s("search"),
-                    tint = C.text, modifier = Modifier.padding(9.dp).size(20.dp))
+                    tint = C.text, modifier = Modifier.padding(6.dp).size(18.dp))
             }
             Spacer(Modifier.width(10.dp))
-            Text(clock, color = C.text, fontSize = 20.sp, maxLines = 1, softWrap = false)
+            Text(clock, color = C.text, fontSize = 16.sp, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -414,9 +411,10 @@ fun HomeScreen(state: AppState) {
                 }
             } else {
                 Column(Modifier.weight(1f).then(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    HomeTileView(tiles[0], Modifier.fillMaxWidth().height(170.dp), big = true, focus = fr)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        tiles.drop(1).forEach { HomeTileView(it, Modifier.weight(1f).height(140.dp), big = false, focus = null, small = true) }
+                    PortalChip(state, small = true)
+                    HomeTileView(tiles[0], Modifier.fillMaxWidth().height(150.dp), big = true, focus = fr, phone = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        tiles.drop(1).forEach { HomeTileView(it, Modifier.weight(1f).height(112.dp), big = false, focus = null, small = true) }
                     }
                     if (cont.isNotEmpty()) {
                         Text(if (state.recent.isNotEmpty()) state.s("continueW") else state.s("movies"), color = C.gold, fontSize = 18.sp)
@@ -437,7 +435,7 @@ class HomeTile(val title: String, val sub: String, val icon: androidx.compose.ui
 
 /** A glossy dark tile with a champagne-gold rim; the focused one glows gold over a bordeaux light. */
 @Composable
-fun HomeTileView(t: HomeTile, modifier: Modifier, big: Boolean, focus: FocusRequester?, small: Boolean = false) {
+fun HomeTileView(t: HomeTile, modifier: Modifier, big: Boolean, focus: FocusRequester?, small: Boolean = false, phone: Boolean = false) {
     val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val sc by androidx.compose.animation.core.animateFloatAsState(if (focused) 1.05f else 1f, label = "tile")
@@ -459,11 +457,12 @@ fun HomeTileView(t: HomeTile, modifier: Modifier, big: Boolean, focus: FocusRequ
         Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(Color(0x22FFFFFF), Color.Transparent, Color.Transparent, Color(0x10FFFFFF)))))
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(10.dp)) {
             androidx.compose.material3.Icon(t.icon, null, tint = if (focused) Color(0xFFF7DDAA) else C.gold,
-                modifier = Modifier.size(if (small) 40.dp else if (big) 96.dp else 78.dp))
-            Spacer(Modifier.height(if (small) 6.dp else 14.dp))
-            GoldTitle(t.title, if (small) 18 else if (big) 52 else 42, serif = false, weight = FontWeight.Bold, align = androidx.compose.ui.text.style.TextAlign.Center)
-            if (!small) Text(t.sub, color = C.text, fontSize = if (big) 24.sp else 20.sp, maxLines = 1)
-            if (t.count.isNotBlank() && !small) Text(t.count, color = C.dim, fontSize = 16.sp, maxLines = 1)
+                modifier = Modifier.size(if (small) 34.dp else if (phone) 52.dp else if (big) 96.dp else 78.dp))
+            Spacer(Modifier.height(if (small || phone) 6.dp else 14.dp))
+            Text(t.title, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                style = androidx.compose.ui.text.TextStyle(brush = C.goldText, fontSize = (if (small) 16 else if (phone) 26 else if (big) 52 else 42).sp, fontWeight = FontWeight.Bold, fontFamily = C.condensed))
+            if (!small) Text(t.sub, color = C.text, fontSize = if (phone) 15.sp else if (big) 24.sp else 20.sp, maxLines = 1)
+            if (t.count.isNotBlank() && !small) Text(t.count, color = C.dim, fontSize = if (phone) 13.sp else 16.sp, maxLines = 1)
         }
     }
 }
@@ -553,7 +552,7 @@ fun GlossPill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
         modifier = modifier.height(if (tv) 54.dp else if (big) 66.dp else 50.dp),
         shape = RoundedCornerShape(50),
         background = if (gold) Brush.verticalGradient(listOf(Color(0xFFE7B872), Color(0xFFB07A3A), Color(0xFF8A5A28)))
-        else Brush.verticalGradient(listOf(Color(0xCC5A6296), Color(0xCC2A3268), Color(0xDD1C2252))),
+        else Brush.verticalGradient(listOf(Color(0xFF3E3539), Color(0xFF251F23), Color(0xFF181417))),
         focusScale = 1.05f,
     ) {
         Box(Modifier.fillMaxSize()) {
