@@ -2,6 +2,7 @@ package com.cor.iptv
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -49,6 +50,29 @@ object Net {
             }
             String(buf, 0, n)
         }
+    }
+
+    /** Reads a (possibly huge) text list line by line from the network, without keeping it whole in memory. */
+    suspend fun eachLine(url: String, onLine: (String) -> Unit) = withContext(Dispatchers.IO) {
+        var lastErr: IOException? = null
+        for (t in 0..1) {
+            try {
+                val r = Request.Builder().url(url).header("User-Agent", UA).build()
+                client.newCall(r).execute().use { resp ->
+                    if (!resp.isSuccessful) throw IOException("HTTP " + resp.code)
+                    val rd = resp.body?.charStream()?.buffered(131_072) ?: return@withContext
+                    while (true) {
+                        ensureActive()
+                        onLine(rd.readLine() ?: break)
+                    }
+                }
+                return@withContext
+            } catch (e: IOException) {
+                lastErr = e
+                kotlinx.coroutines.delay(700)
+            }
+        }
+        throw lastErr ?: IOException("list")
     }
 
     /** Streams a (possibly huge) list and only counts how often [needle] appears, without keeping it in memory. */

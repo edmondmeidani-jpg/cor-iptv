@@ -545,23 +545,43 @@ class M3uProvider(private val p: Portal) : Provider {
     private var cache: List<Item>? = null
     private var cats: Map<Section, List<Category>> = emptyMap()
 
+    private val loadMutex = kotlinx.coroutines.sync.Mutex()
+
+    // One download at a time (the home asks several sections at once), read line by line straight from the
+    // network (a big list never sits in memory as one huge text) and parsed off the screen thread, so the app
+    // never freezes while a list loads.
     private suspend fun load(): List<Item> {
         cache?.let { return it }
-        val text = Net.get(p.url.trim())
+        return loadMutex.withLock {
+            cache?.let { return@withLock it }
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { parse() }
+        }
+    }
+
+    private suspend fun parse(): List<Item> {
         val items = ArrayList<Item>()
         val catSets = HashMap<Section, LinkedHashMap<String, Category>>()
         var info: String? = null
         var idx = 0
-        text.lineSequence().forEach { raw ->
+        fun attr(inf: String, n: String): String {
+            val key = "$n=\""
+            val i = inf.indexOf(key, ignoreCase = true)
+            if (i < 0) return ""
+            val e = inf.indexOf('"', i + key.length)
+            return if (e < 0) "" else inf.substring(i + key.length, e)
+        }
+        fun line(raw: String) {
             val line = raw.trim()
             when {
                 line.startsWith("#EXTINF", true) -> { info = line }
                 line.isEmpty() || line.startsWith("#") -> Unit
                 else -> {
                     val inf = info ?: ""
-                    fun attr(n: String) = Regex("$n=\"([^\"]*)\"", RegexOption.IGNORE_CASE).find(inf)?.groupValues?.get(1) ?: ""
-                    val name = inf.substringAfterLast(",", "").trim().ifBlank { "Channel ${idx + 1}" }
-                    val group = attr("group-title").ifBlank { "—" }
+                    // the name is after the last comma that is outside the quoted attributes
+                    val q = inf.lastIndexOf('"')
+                    val name = inf.substring(inf.indexOf(',', if (q >= 0) q else 0).let { if (it < 0) inf.length else it + 1 }).trim()
+                        .ifBlank { "Channel ${idx + 1}" }
+                    val group = attr(inf, "group-title").ifBlank { "—" }
                     val lower = line.lowercase()
                     val section = when {
                         lower.contains("/movie/") -> Section.MOVIES
@@ -573,13 +593,14 @@ class M3uProvider(private val p: Portal) : Provider {
                     idx++
                     items += Item(
                         id = idx.toString(), name = name, section = section, categoryId = catId,
-                        logo = attr("tvg-logo"), number = attr("tvg-chno").toIntOrNull() ?: idx,
-                        url = line, epgId = attr("tvg-id"),
+                        logo = attr(inf, "tvg-logo"), number = attr(inf, "tvg-chno").toIntOrNull() ?: idx,
+                        url = line, epgId = attr(inf, "tvg-id"),
                     )
                     info = null
                 }
             }
         }
+        Net.eachLine(p.url.trim()) { line(it) }
         cats = catSets.mapValues { it.value.values.toList() }
         cache = items
         return items
